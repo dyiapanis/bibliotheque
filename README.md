@@ -208,7 +208,8 @@ Everything is optional and set through the environment:
 ## Adapters
 
 `add_source` accepts public `http(s)://` URLs (fetched with curl, capped at 256MB;
-every redirect hop is checked and loopback/private/link-local/metadata hosts are refused)
+every redirect hop is checked and loopback/private/link-local/metadata hosts are refused),
+`files://` and `file://` URIs (a syntax alias — the native walk, no adapter process),
 and source-scheme URIs (`<scheme>://...`) handled by adapters. Six ship in the
 box:
 
