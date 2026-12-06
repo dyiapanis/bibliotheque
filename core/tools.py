@@ -52,9 +52,36 @@ def tool_ingest_dir(path: str, root: str | None = None, **_x) -> dict:
         c.close()
 
 
+def _uri_path(source: str) -> str | None:
+    """files:///file:// remainder → local path; None when the URI names nothing.
+
+    Windows drive URIs (/C:/…) lose the leading slash; ~/… passes through for
+    expanduser downstream.
+    shortcut: colon in a top-level POSIX dir name ("file:///x:y") reads as a
+    Windows drive; upgrade to platform-aware parsing if that ever matters.
+    """
+    raw = source.split("://", 1)[1].rstrip("/")
+    if raw.strip("/") == "":
+        return None
+    if raw.startswith("~"):
+        return raw
+    win = raw.lstrip("/")
+    if len(win) > 1 and win[1] == ":":
+        return win
+    return "/" + win
+
+
 def tool_add_source(source: str, root: str | None = None, **_x) -> dict:
-    """File, dir, http(s) URL, or adapter scheme URI (e.g. raindrop://…/pcloud://…)."""
+    """File, dir, http(s) URL, file(s):// alias, or adapter scheme URI
+    (e.g. raindrop://…/pcloud://…)."""
     root = _root(root)
+    if source.startswith(("files://", "file://")):
+        # Syntax alias for the native walk lane: no adapter sink, no subprocess.
+        # Schemes are matched lowercase; mixed-case URIs fall through to the sink.
+        p = _uri_path(source)
+        if p is None:
+            return {"code": "not_found", "source": source}
+        source = p
     if "://" in source and not source.startswith(("http://", "https://")):
         return run_adapter_sink(source, root)
     if source.startswith(("http://", "https://")):
@@ -78,10 +105,6 @@ def tool_add_source(source: str, root: str | None = None, **_x) -> dict:
         return {"added": max(added, 0), "skipped": skipped}
     finally:
         c.close()
-
-
-def tool_add_note(text: str, root: str | None = None, **_x) -> dict:
-    return se.add_note(_root(root), text)
 
 
 def tool_status(root: str | None = None, **_x) -> dict:

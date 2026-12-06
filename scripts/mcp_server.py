@@ -19,7 +19,7 @@ _server_dir = os.path.dirname(os.path.abspath(__file__))
 _repo_root = os.path.dirname(_server_dir)
 sys.path.insert(0, _repo_root)
 
-SERVER_INFO = {"name": "bibliotheque", "version": "0.1.31"}
+SERVER_INFO = {"name": "bibliotheque", "version": "0.1.32"}
 _MODERN = "2026-07-28"
 _LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _VER_KEY = "io.modelcontextprotocol/protocolVersion"
@@ -55,12 +55,6 @@ def _table():
           "include_thumbnails": {"type": "boolean", "default": True},
           },
          ["query"]),
-        ("bibliotheque_add_note",
-         "Store a text note into the Bibliothèque corpus (searchable afterwards).",
-         T.tool_add_note,
-         {"text": {"type": "string", "description": "note text"},
-          },
-         ["text"]),
         ("bibliotheque_ingest_dir",
          "Bulk-index a directory of documents and media (pdf, office, notes, "
          "subtitles, images, audio). Per-file errors are collected, never fatal.",

@@ -94,8 +94,8 @@ def main():
         st, d = srv.post({"jsonrpc": "2.0", "id": 11, "method": "tools/list",
                           "params": {"_meta": {_VER_KEY: _MODERN}}})
         r = (d or {}).get("result", {})
-        check("modern tools/list: 5 tools + resultType + ttlMs",
-              st == 200 and len(r.get("tools", [])) == 5
+        check("modern tools/list: 4 tools + resultType + ttlMs",
+              st == 200 and len(r.get("tools", [])) == 4
               and r.get("resultType") == "complete" and "ttlMs" in r)
 
         st, d = srv.post({"jsonrpc": "2.0", "id": 12, "method": "ping",

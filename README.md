@@ -28,8 +28,8 @@ frame with the logo" are all the same kind of question.
 
 How it runs:
 
-- In-gateway: five native tools (`bibliotheque_search`, `bibliotheque_add_source`,
-  `bibliotheque_ingest_dir`, `bibliotheque_add_note`, `bibliotheque_status`) register once,
+- In-gateway: four native tools (`bibliotheque_search`, `bibliotheque_add_source`,
+  `bibliotheque_ingest_dir`, `bibliotheque_status`) register once,
   so one gateway serves all agents and the embedding model loads once.
 - Cross-client: `mcp.json` declares a stdio MCP server, so Claude Desktop,
   Cursor, and other Agent Plugins compliant clients load the same package.
@@ -145,6 +145,12 @@ runs offline (`HF_HUB_OFFLINE=1`).
   via `pandoc`, plus images, audio, subtitles, and video (mp4/mov/mkv/webm/avi/m4v —
   frames at 0.5 fps + the audio track; >8 min of footage is sampled to the first 240
   frames and reports `frame_cap`).
+- Local email archives as ordinary files: `.eml` (or a folder of them), mbox
+  (`.mbox`/`.mbx`, or any file starting with a `"From "` separator line), and
+  Maildir (`cur/`, `new/`, `tmp/` — messages are extensionless but indexed when the
+  walk sees a Maildir layout). Stdlib parsing only: subject/from/date line, first
+  `text/plain` part, HTML stripped, attachment names ride the subject. mbox is one
+  document per file — appending mail re-embeds that file; Maildir stays incremental.
 - Incremental re-indexing: unchanged files are skipped on an mtime+size
   fingerprint.
 - Source adapters: external collections through `sources.d` executables (see
@@ -208,7 +214,8 @@ Everything is optional and set through the environment:
 ## Adapters
 
 `add_source` accepts public `http(s)://` URLs (fetched with curl, capped at 256MB;
-every redirect hop is checked and loopback/private/link-local/metadata hosts are refused)
+every redirect hop is checked and loopback/private/link-local/metadata hosts are refused),
+`files://` and `file://` URIs (a syntax alias — the native walk, no adapter process),
 and source-scheme URIs (`<scheme>://...`) handled by adapters. Six ship in the
 box:
 

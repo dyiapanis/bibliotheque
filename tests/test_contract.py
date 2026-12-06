@@ -90,6 +90,24 @@ def main() -> int:
     check("first add indexes rows", first["added"] > 0, str(first))
     check("re-add reports added == 0 (no -1 sentinel)", second["added"] == 0, str(second))
 
+    # ---- files:// / file:// aliases: syntax only, no adapter sink --------
+    check("abs file URI -> abs path",
+          tools._uri_path("files:///tmp/cx") == "/tmp/cx", "posix abs")
+    check("file URI keeps Windows drives (no leading slash)",
+          tools._uri_path("file:///C:/Users/d") == "C:/Users/d", "win drive")
+    check("file URI keeps ~/ for expanduser",
+          tools._uri_path("files://~/corpus") == "~/corpus", "tilde")
+    check("bare files:// is not_found, never a walk of /",
+          tools.tool_add_source("files://", root).get("code") == "not_found", "bare")
+    with open(os.path.join(docs, "two.md"), "w", encoding="utf-8") as fh:
+        fh.write(body)
+    alias_dir = tools.tool_add_source("files://" + docs, root)
+    check("files:// dir alias walks the native lane (added > 0)",
+          alias_dir["added"] > 0, str(alias_dir))
+    check("file:// single-file alias routes to the native lane",
+          tools.tool_add_source("file://" + one, root)["added"] == 0,
+          "already indexed above")
+
     # ---- skip counts and skip lists agree --------------------------------
     many = os.path.join(tmp, "many")
     os.makedirs(many)
@@ -250,7 +268,7 @@ def main() -> int:
     check("no tool schema exposes a root argument",
           all("root" not in kw["schema"]["parameters"]["properties"] for kw in ctx.calls),
           str([list(kw["schema"]["parameters"]["properties"]) for kw in ctx.calls]))
-    check("all five tools registered", len(ctx.calls) == 5, str(len(ctx.calls)))
+    check("all four tools registered", len(ctx.calls) == 4, str(len(ctx.calls)))
 
     # ---- the two reviewer 'recommended' items ----------------------------
     fm = (REPO and open(os.path.join(REPO, "scripts", "fetch_model.py")).read()) or ""

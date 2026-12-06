@@ -97,14 +97,6 @@ def register(ctx) -> None:
         ["query"],
     )
     reg(
-        "bibliotheque_add_note",
-        "Store a text note into the Bibliothèque corpus (searchable afterwards).",
-        _tools.tool_add_note,
-        {"text": {"type": "string", "description": "note text"},
-         },
-        ["text"],
-    )
-    reg(
         "bibliotheque_ingest_dir",
         "Bulk-index a directory of documents and media (pdf, office, notes, "
         "subtitles, images, audio). Per-file errors are collected, never fatal.",

@@ -246,7 +246,7 @@ MAX_TOK = 1024  # ponytail: EG2 trunk is quadratic in sequence length — an unb
 
 def _cap_tokens(feeds: dict) -> dict:
     """Slice input_ids/attention_mask to MAX_TOK (trust-boundary guard: tool inputs
-    like add_note/adapter text are unbounded; the trunk is not)."""
+    like adapter text are unbounded; the trunk is not)."""
     for k in ("input_ids", "attention_mask"):
         if k in feeds and feeds[k].shape[-1] > MAX_TOK:
             feeds[k] = feeds[k][..., :MAX_TOK]
