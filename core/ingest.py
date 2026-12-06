@@ -14,17 +14,23 @@ import re
 import subprocess
 import tempfile
 import wave
+from html.parser import HTMLParser
 
 import numpy as np
 
 from . import store
 from .engine import embed_audio, embed_doc, embed_image
 
+import email
+import email.header
+
 TEXT_EXT = {"md", "txt"}
 SUBS_EXT = {"srt", "vtt"}
 IMAGE_EXT = {"jpg", "jpeg", "png", "webp"}
 AUDIO_EXT = {"wav", "mp3", "m4a", "ogg", "flac", "aac"}
 VIDEO_EXT = {"mp4", "mov", "mkv", "webm", "avi", "m4v"}
+EMAIL_MSG_EXT = {"eml"}
+EMAIL_MBOX_EXT = {"mbox", "mbx"}
 # Document formats via external converters (parity with the fleet doc-RAG corpus):
 #   pandoc: docx odt epub rst html csv rtf
 #   pdftotext (poppler): pdf
@@ -45,7 +51,7 @@ MIN_CONTENT_CHARS = 50  # rag parity: files whose extracted text is shorter are 
 EXCLUDE_PATTERNS = (
     "*/.obsidian/*", "*/.trash/*", "*/.hub/*", "*/cache/*", "*/cache_documents/*",
     "*/agent-state-exports-flat/*", "*/.DS_Store", "*.tmp", "*.bak", "*.partial",
-    "*.db", "*.db-wal", "*.db-shm", "*.enc", "*.eml",
+    "*.db", "*.db-wal", "*.db-shm", "*.enc",
 )
 
 
@@ -78,7 +84,8 @@ def ext_of(path: str) -> str:
 
 def kind_of(path: str) -> str | None:
     e = ext_of(path)
-    if e in TEXT_EXT or e in SUBS_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT:
+    if e in TEXT_EXT or e in SUBS_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT \
+            or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
         return "text"
     if e in IMAGE_EXT:
         return "image"
@@ -87,6 +94,121 @@ def kind_of(path: str) -> str | None:
     if e in VIDEO_EXT:
         return "video"
     return None
+
+
+# ---------------------------------------------------------------- email text
+MAX_EMAIL_TITLE = 200
+_MAILDIR_SKIP_TAGS = ("script", "style", "head")
+_MAILDIR_BLOCK_TAGS = ("div", "br", "p", "li", "tr", "table", "h1", "h2", "h3", "h4")
+
+
+class _HTMLStrip(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _MAILDIR_SKIP_TAGS:
+            self._skip += 1
+        elif tag in _MAILDIR_BLOCK_TAGS:
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in _MAILDIR_SKIP_TAGS and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.out.append(data)
+
+
+def _email_hdr(msg, name: str) -> str:
+    raw = msg.get(name)
+    if not raw:
+        return ""
+    try:
+        parts = email.header.decode_header(str(raw))
+        val = " ".join(
+            b.decode(cs or "utf-8", errors="replace") if isinstance(b, bytes) else b
+            for b, cs in parts
+        )
+    except Exception:
+        val = str(raw)
+    return re.sub(r"\s+", " ", val).strip()
+
+
+def _email_body(msg) -> str:
+    """First text/plain part; else first text/html stripped; attachments skipped."""
+    plain = html = None
+    for part in msg.walk():
+        if part.is_multipart() or part.get_filename():
+            continue
+        payload = part.get_payload(decode=True)
+        if payload is None:
+            continue
+        ct = part.get_content_type()
+        cs = part.get_content_charset() or "utf-8"
+        try:
+            s = payload.decode(cs, errors="replace")
+        except LookupError:
+            s = payload.decode("utf-8", errors="replace")
+        if ct == "text/plain" and plain is None and s.strip():
+            plain = s
+        elif ct == "text/html" and html is None and s.strip():
+            html = s
+    if plain:
+        return plain.strip()
+    if not html:
+        return ""
+    p = _HTMLStrip()
+    try:
+        p.feed(html)
+        p.close()
+        text = "".join(p.out)
+    except Exception:
+        return html
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _email_block(msg) -> str:
+    atts = []
+    for p in msg.walk():
+        fn = p.get_filename()
+        if fn and fn not in atts:
+            atts.append(fn)
+    title = " — ".join(x for x in (_email_hdr(msg, "Subject"),
+                                   _email_hdr(msg, "From"),
+                                   _email_hdr(msg, "Date")) if x)
+    if atts:
+        title += f" [{', '.join(atts)}{'…' if len(atts) == 5 else ''}]"
+    title = title[:MAX_EMAIL_TITLE]
+    body = _email_body(msg)
+    if not body and not title:
+        return ""
+    return f"(mail) {title}\n\n{body}" if title else body
+
+
+def email_text(path: str) -> str:
+    """Extract an email archive file into text. mbox = whole-file document;
+    appending mail re-extracts everything (fingerprint is per file)."""
+    if ext_of(path) in EMAIL_MBOX_EXT:
+        import mailbox
+        box = mailbox.mbox(path)
+        try:
+            blocks = [b for b in (_email_block(m) for m in box) if b]
+        finally:
+            box.close()
+        return "\n\n".join(blocks)
+    with open(path, "rb") as fh:
+        return _email_block(email.message_from_bytes(fh.read()))
+
+
+def maildir_child(dirpath: str) -> bool:
+    """Extensionless files under a Maildir's cur/ or new/ are messages."""
+    if os.path.basename(dirpath) not in ("cur", "new"):
+        return False
+    return os.path.isdir(os.path.join(os.path.dirname(dirpath), "tmp"))
 
 
 def doc_text(path: str) -> str:
@@ -344,10 +466,14 @@ def _fingerprint(path: str) -> str:
         return ""
 
 
-def index_file(c, path: str, incremental: bool = True) -> tuple[int, list[dict]]:
+def index_file(c, path: str, incremental: bool = True,
+               ext: str | None = None) -> tuple[int, list[dict]]:
     """Index one file into the corpus. Returns (rows_added, skipped[entries]);
-    rows_added == -1 means unchanged-since-last-ingest (incremental skip)."""
-    kind = kind_of(path)
+    rows_added == -1 means unchanged-since-last-ingest (incremental skip).
+    ext override exists for Maildir messages — cur/new children are
+    extensionless, callers pass 'eml' so ext_of() doesn't bounce them."""
+    e = ext or ext_of(path)
+    kind = "text" if ext else kind_of(path)
     if kind is None:
         return 0, [{"uri": path, "code": "unsupported_ext"}]
     uri = os.path.abspath(path)
@@ -359,8 +485,7 @@ def index_file(c, path: str, incremental: bool = True) -> tuple[int, list[dict]]
     rows: list[dict] = []
     extra_skips: list[dict] = []  # non-fatal warnings on a successfully indexed file (frame_cap)
     try:
-        e = ext_of(path)
-        if e in SUBS_EXT or e in TEXT_EXT:
+        if e in SUBS_EXT or e in TEXT_EXT or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
             size = os.path.getsize(path)
             if size > 50 * 1024 * 1024:  # ponytail: plain-text >50MB = OOM bait; skip, don't read
                 return 0, [{"uri": path, "code": "too_large", "size": size}]
@@ -372,8 +497,11 @@ def index_file(c, path: str, incremental: bool = True) -> tuple[int, list[dict]]
             for s, e2, text in chunks:
                 rows.append({"uri": uri, "kind": "text", "span_start": s, "span_end": e2,
                              "snippet": text, "vec": embed_doc(text), "thumb": None})
-        elif e in TEXT_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT:
-            if e in TEXT_EXT:
+        elif e in TEXT_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT \
+                or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
+            if e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
+                raw = email_text(path)
+            elif e in TEXT_EXT:
                 with open(path, encoding="utf-8", errors="replace") as f:
                     raw = f.read()
             else:
@@ -462,11 +590,13 @@ def index_dir(c, d: str, incremental: bool = True) -> dict:
         dirnames[:] = sorted(x for x in dirnames if not x.startswith("."))
         for fn in sorted(filenames):
             p = os.path.join(dirpath, fn)
-            if kind_of(p) is None:
+            mchild = maildir_child(dirpath) and not fn.startswith(".")
+            if kind_of(p) is None and not mchild:
                 continue
             if excluded(p, d):
                 continue
-            n, skip = index_file(c, p, incremental=incremental)
+            n, skip = index_file(c, p, incremental=incremental,
+                                 ext="eml" if mchild else None)
             if n == -1:
                 unchanged += 1
             else:

@@ -145,6 +145,12 @@ runs offline (`HF_HUB_OFFLINE=1`).
   via `pandoc`, plus images, audio, subtitles, and video (mp4/mov/mkv/webm/avi/m4v —
   frames at 0.5 fps + the audio track; >8 min of footage is sampled to the first 240
   frames and reports `frame_cap`).
+- Local email archives as ordinary files: `.eml` (or a folder of them), mbox
+  (`.mbox`/`.mbx`, or any file starting with a `"From "` separator line), and
+  Maildir (`cur/`, `new/`, `tmp/` — messages are extensionless but indexed when the
+  walk sees a Maildir layout). Stdlib parsing only: subject/from/date line, first
+  `text/plain` part, HTML stripped, attachment names ride the subject. mbox is one
+  document per file — appending mail re-embeds that file; Maildir stays incremental.
 - Incremental re-indexing: unchanged files are skipped on an mtime+size
   fingerprint.
 - Source adapters: external collections through `sources.d` executables (see
@@ -210,15 +216,9 @@ Everything is optional and set through the environment:
 `add_source` accepts public `http(s)://` URLs (fetched with curl, capped at 256MB;
 every redirect hop is checked and loopback/private/link-local/metadata hosts are refused),
 `files://` and `file://` URIs (a syntax alias — the native walk, no adapter process),
-and source-scheme URIs (`<scheme>://...`) handled by adapters. Seven ship in the
+and source-scheme URIs (`<scheme>://...`) handled by adapters. Six ship in the
 box:
 
-- `maildir://<path>` — local email archives, format auto-detected: a Maildir
-  (`cur/new/tmp`), an mbox file (`"From "` separator or `.mbox`/`.mbx`), a
-  single RFC822 `.eml` (extension optional), or a folder of `.eml` files.
-  Read-only; each message keys on its `Message-ID` (content hash when absent);
-  the first `text/plain` part is indexed, HTML parts are stripped, attachment
-  names ride the subject line.
 - `dropbox://` — Dropbox through the desktop client's local folder, or any mirror
   (`DROPBOX_DIR` env). Skips Dropbox's own `.dropbox/` bookkeeping.
 - `rclone://remote:path` — any [rclone](https://rclone.org/) remote. Files copy
