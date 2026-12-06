@@ -28,8 +28,8 @@ frame with the logo" are all the same kind of question.
 
 How it runs:
 
-- In-gateway: five native tools (`bibliotheque_search`, `bibliotheque_add_source`,
-  `bibliotheque_ingest_dir`, `bibliotheque_add_note`, `bibliotheque_status`) register once,
+- In-gateway: four native tools (`bibliotheque_search`, `bibliotheque_add_source`,
+  `bibliotheque_ingest_dir`, `bibliotheque_status`) register once,
   so one gateway serves all agents and the embedding model loads once.
 - Cross-client: `mcp.json` declares a stdio MCP server, so Claude Desktop,
   Cursor, and other Agent Plugins compliant clients load the same package.

@@ -107,10 +107,6 @@ def tool_add_source(source: str, root: str | None = None, **_x) -> dict:
         c.close()
 
 
-def tool_add_note(text: str, root: str | None = None, **_x) -> dict:
-    return se.add_note(_root(root), text)
-
-
 def tool_status(root: str | None = None, **_x) -> dict:
     root = _root(root)
     c = store.connect(root)

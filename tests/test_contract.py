@@ -268,7 +268,7 @@ def main() -> int:
     check("no tool schema exposes a root argument",
           all("root" not in kw["schema"]["parameters"]["properties"] for kw in ctx.calls),
           str([list(kw["schema"]["parameters"]["properties"]) for kw in ctx.calls]))
-    check("all five tools registered", len(ctx.calls) == 5, str(len(ctx.calls)))
+    check("all four tools registered", len(ctx.calls) == 4, str(len(ctx.calls)))
 
     # ---- the two reviewer 'recommended' items ----------------------------
     fm = (REPO and open(os.path.join(REPO, "scripts", "fetch_model.py")).read()) or ""
