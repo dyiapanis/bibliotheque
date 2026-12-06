@@ -7,7 +7,7 @@
 
 <h2 align="center">Bibliothèque</h2>
 
-<p align="center"><strong>Local, multimodal retrieval augmented generation across your documents and media.</strong></p>
+<p align="center"><strong>Local, multimodal, semantic search for agents across your documents, notes, bookmarks and media.</strong></p>
 
 <p align="center">
   <a href="https://github.com/dyiapanis/bibliotheque/actions/workflows/tests.yml"><img src="https://github.com/dyiapanis/bibliotheque/actions/workflows/tests.yml/badge.svg" alt="tests" valign="middle"></a>&nbsp;
@@ -15,7 +15,7 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="python" valign="middle"></a>&nbsp;
   <a href="https://github.com/dyiapanis/bibliotheque/actions/workflows/tests.yml"><img src="https://img.shields.io/badge/platform-linux%20%7C%20macOS%20%7C%20Windows-informational" alt="platforms" valign="middle"></a>&nbsp;
   <a href="https://agent-plugins.org/"><img src="https://img.shields.io/badge/agent--plugins-1.0%20compatible-8A2BE2" alt="agent plugins" valign="middle"></a>&nbsp;
-  <a href="https://hermes-agent.nousresearch.com/marketplace/bibliotheque"><img src="https://img.shields.io/badge/hermes-plugin%20marketplace-8A2BE2" alt="hermes" valign="middle"></a>
+  <a href="https://hermes-agent.nousresearch.com/marketplace/bibliotheque"><img src="https://img.shields.io/badge/hermes-plugin%20catalog-8A2BE2" alt="hermes" valign="middle"></a>
 </p>
 
 ---
@@ -200,6 +200,7 @@ network listener.
 Everything is optional and set through the environment:
 
 - `bibliotheque-config.yaml` — named corpus config in the plugin dir (`root:` key); wins over env and the default (see `bibliotheque-config.example.yaml`)
+- `bookmarks: true` in `bibliotheque-config.yaml` — opt-in: each `ingest_dir` call snapshots browser bookmarks (Firefox, Chrome/Edge/Brave/Vivaldi, Safari; strictly read-only) into `<root>/bookmarks/` markdown and indexes them with the normal pipeline. Off by default — nothing is read from any browser store unless enabled. On macOS, Safari additionally requires Full Disk Access for the process doing the read; Safari's Reading List is excluded.
 - `BIBLIOTHEQUE_ROOT` — corpus root (default: `~/.bibliotheque`)
 - `BIBLIOTHEQUE_ALLOW_PRIVATE_URLS=1` — let `add_source` fetch loopback/private-network URLs (standalone; inside Hermes the host's `security.allow_private_urls` applies). Link-local and cloud-metadata addresses are always refused.
 - `RAINDROP_API_TOKEN`, `NOTION_TOKEN`, `PCLOUD_MOUNT`, `OBSIDIAN_VAULT` — adapter inputs
@@ -244,10 +245,6 @@ The fixtures under `tests/fixtures/` are synthetic and deterministic, and nothin
 contacts the network. `tests/bench_engine.py` and `scripts/bench.sh` are the
 local benchmark harness. CI runs the model-free suites on Linux and Windows,
 plus the full parity lane on Linux.
-
-## License
-
-MIT. For security reports, see `SECURITY.md`.
 
 ## Acknowledgements
 
