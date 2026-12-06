@@ -10,7 +10,6 @@ platforms:
   - windows
 provides_tools:
   - bibliotheque_search
-  - bibliotheque_add_note
   - bibliotheque_ingest_dir
   - bibliotheque_add_source
   - bibliotheque_status

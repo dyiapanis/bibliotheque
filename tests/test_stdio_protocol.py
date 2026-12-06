@@ -57,9 +57,9 @@ def main():
 
         tl = s.rpc("tools/list", rid=11, params={"_meta": {_VER_KEY: _MODERN}})
         r = tl.get("result", {})
-        check("modern tools/list: resultType+ttlMs+5 tools",
+        check("modern tools/list: resultType+ttlMs+4 tools",
               r.get("resultType") == "complete" and "ttlMs" in r
-              and len(r.get("tools", [])) == 5)
+              and len(r.get("tools", [])) == 4)
 
         ping = s.rpc("ping", rid=12, params={"_meta": {_VER_KEY: _MODERN}})
         check("modern ping ok", ping.get("result") == {})
@@ -85,8 +85,8 @@ def main():
 
         tl2 = s.rpc("tools/list", rid=22)
         r = tl2.get("result", {})
-        check("legacy tools/list: 5 tools, NO modern fields",
-              len(r.get("tools", [])) == 5
+        check("legacy tools/list: 4 tools, NO modern fields",
+              len(r.get("tools", [])) == 4
               and "resultType" not in r and "cacheScope" not in r)
 
         unk = s.rpc("tools/call", rid=23, params={"name": "nope", "arguments": {}})

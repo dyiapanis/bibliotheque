@@ -24,26 +24,3 @@ def search(root: str, query: str, k: int = 5, kind: str | None = None,
         return blended if blended else semantic
     finally:
         c.close()
-
-
-def add_note(root: str, text: str) -> dict:
-    from .engine import embed_doc
-
-    uri = f"note://local/{_slug(text)}"
-    v = embed_doc(text)
-    c = store.connect(root)
-    try:
-        row = {"uri": uri, "kind": "text", "span_start": 0.0, "span_end": 0.0,
-               "snippet": text, "vec": v, "thumb": None}
-        store.upsert_uri(c, uri, [row])
-        return {"uri": uri, "rows": 1}
-    finally:
-        c.close()
-
-
-def _slug(text: str) -> str:
-    import hashlib
-    import datetime
-    h = hashlib.sha1(text.encode()).hexdigest()[:8]
-    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"{ts}-{h}"
