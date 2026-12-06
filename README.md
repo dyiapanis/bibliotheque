@@ -246,10 +246,6 @@ contacts the network. `tests/bench_engine.py` and `scripts/bench.sh` are the
 local benchmark harness. CI runs the model-free suites on Linux and Windows,
 plus the full parity lane on Linux.
 
-## License
-
-MIT. For security reports, see `SECURITY.md`.
-
 ## Acknowledgements
 
 This project was developed with AI assistance using [Hermes Agent](https://github.com/NousResearch/hermes-agent).
