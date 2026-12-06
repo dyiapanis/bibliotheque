@@ -210,9 +210,15 @@ Everything is optional and set through the environment:
 `add_source` accepts public `http(s)://` URLs (fetched with curl, capped at 256MB;
 every redirect hop is checked and loopback/private/link-local/metadata hosts are refused),
 `files://` and `file://` URIs (a syntax alias — the native walk, no adapter process),
-and source-scheme URIs (`<scheme>://...`) handled by adapters. Six ship in the
+and source-scheme URIs (`<scheme>://...`) handled by adapters. Seven ship in the
 box:
 
+- `maildir://<path>` — local email archives, format auto-detected: a Maildir
+  (`cur/new/tmp`), an mbox file (`"From "` separator or `.mbox`/`.mbx`), a
+  single RFC822 `.eml` (extension optional), or a folder of `.eml` files.
+  Read-only; each message keys on its `Message-ID` (content hash when absent);
+  the first `text/plain` part is indexed, HTML parts are stripped, attachment
+  names ride the subject line.
 - `dropbox://` — Dropbox through the desktop client's local folder, or any mirror
   (`DROPBOX_DIR` env). Skips Dropbox's own `.dropbox/` bookkeeping.
 - `rclone://remote:path` — any [rclone](https://rclone.org/) remote. Files copy
