@@ -15,6 +15,7 @@ def search(root: str, query: str, k: int = 5, kind: str | None = None,
     qvec = embed_query(query)
     c = store.connect(root)
     try:
+        store.stamp_touch(c)  # first touch claims (or verifies) the embedder stamp
         semantic = store.search(c, qvec, k=max(k, 10), kind=kind,
                                 include_thumbnails=include_thumbnails)
         keyword = store.keyword_search(c, query, k=max(k, 10), kind=kind,
