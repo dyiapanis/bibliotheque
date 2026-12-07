@@ -10,7 +10,7 @@
 # strings, not this file, so PM-provisioned Linux installs still get CUDA torch
 # until the PM supports index configuration.
 --extra-index-url https://download.pytorch.org/whl/cpu
-onnxruntime==1.29.0
+onnxruntime>=1.29.0,<2
 numpy>=2.0,<3
 pillow>=11.0,<14
 tokenizers>=0.20,<1
