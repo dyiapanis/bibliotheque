@@ -19,7 +19,7 @@ requires_env: []
 optional_env:
   - RAINDROP_API_TOKEN
 python_dependencies:
-  - "onnxruntime==1.29.0"
+  - "onnxruntime>=1.29.0,<2"
   - "numpy>=2.0,<3"
   - "pillow>=11.0,<14"
   - "tokenizers>=0.20,<1"
