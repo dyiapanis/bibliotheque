@@ -9,7 +9,10 @@ embedder stamp is rewritten, which clears status's stale_embedder flag.
 Retrieval stays live during the walk: index commits are per-file, so a crash
 mid-walk leaves a consistent, partially re-embedded store whose status still
 reports stale_embedder=true until the next run completes. Orphaned URIs (source
-deleted) are only purged from walked roots (reap_missing).
+deleted) are only purged from walked roots (reap_missing). The store's stamp is
+rewritten ONLY when the walk covered every stored URI: a partial re-walk leaves
+old-embedder vectors outside the supplied roots, and stamping those as current
+would be a lie — status stays stale until the remaining roots are re-walked.
 
 Direct-run: python3 scripts/reindex.py [--root ROOT] PATH [PATH ...]
 """
@@ -51,6 +54,17 @@ def main() -> int:
             res = ing.index_dir(c, p)
             total_added += res["added"]
             print(f"[{p}]", res)
+        # The one-fact check per URI: fingerprints were wiped at the start, so a
+        # stored URI without one was never visited by this walk.
+        uncovered = c.execute(
+            "SELECT COUNT(*) FROM assets WHERE uri NOT IN (SELECT uri FROM fingerprints)"
+        ).fetchone()[0]
+        if uncovered:
+            print(f"WARNING: {uncovered} URI(s) outside the supplied roots still carry "
+                  "old-embedder vectors; stamp NOT rewritten (status stays stale until "
+                  "they are re-walked).", file=sys.stderr)
+            print(f"reindex partial: {total_added} rows added; no embedder stamp written")
+            return 0
         stamp = embedder_stamp()
         store.set_meta(c, "embedder", stamp)
         print(f"reindex complete: {total_added} rows added; embedder stamp -> {stamp}")

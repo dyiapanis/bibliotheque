@@ -72,6 +72,8 @@ jobs:
         run: python tests/test_dashboard_api.py
       - name: Contract suite (tool/store/adapter contracts, no model)
         run: python tests/test_contract.py
+      - name: Embedder stamp + stale_embedder + reindex guards
+        run: python tests/test_stamp.py
       - name: Dependency pin and version surfaces in sync
         run: python tests/test_dependency_sync.py
       - name: stdio protocol (dual-era)

@@ -48,6 +48,31 @@ try:
 
     out = tool_status(root=tmp)
     ok(isinstance(out.get("embedder"), dict), "tool_status carries the embedder block")
+
+    # B1 regression: the eg2@unresolved sentinel (model-less lane) must never be
+    # claimed — every subsequent real embedder would report stale until a full reindex.
+    real = embedder_stamp()
+    ok(real != "eg2@unresolved", "sanity: this lane resolves a real stamp")
+    import core.engine as eng
+    _orig_stamp = eng.embedder_stamp
+    eng.embedder_stamp = lambda: "eg2@unresolved"  # plain-run monkeypatch: lazy import binds at call
+    try:
+        fresh = store.connect(os.path.join(tmp, "sentinel"))
+        try:
+            store.stamp_touch(fresh)
+            ok(store.get_meta(fresh, "embedder") is None, "sentinel never claimed by stamp_touch")
+            st2 = store.embedder_status(fresh)
+            ok(st2["store"] is None, "status withholds the verdict on an unstamped store")
+        finally:
+            fresh.close()
+    finally:
+        eng.embedder_stamp = _orig_stamp
+    realstore = store.connect(os.path.join(tmp, "after-sentinel"))
+    try:
+        store.stamp_touch(realstore)  # real stamp after the sentinel probe: claims normally
+        ok(store.get_meta(realstore, "embedder") == real, "real first touch claims as before")
+    finally:
+        realstore.close()
 finally:
     c.close()
 

@@ -298,7 +298,12 @@ def stamp_touch(c: sqlite3.Connection) -> None:
     stamp — status reports engine=None there. The broad catch is the point."""
     try:
         from .engine import embedder_stamp
-        stamp_check(c, embedder_stamp())
+        stamp = embedder_stamp()
+        if stamp == "eg2@unresolved":
+            # model-less lane: never claim the sentinel — claiming it would make
+            # every real embedder look "stale" (that mismatch never overwrites).
+            return
+        stamp_check(c, stamp)
     except Exception:
         pass
 
