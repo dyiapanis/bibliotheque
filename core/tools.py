@@ -39,6 +39,7 @@ def tool_search(query: str, k: int = 5, root: str | None = None,
 def tool_ingest_dir(path: str, root: str | None = None, **_x) -> dict:
     root = _root(root)
     c = store.connect(root)
+    store.stamp_touch(c)  # first touch claims (or verifies) the embedder stamp
     try:
         result = ing.index_dir(c, path)
         if bookmarks_enabled(_PKG_DIR):
@@ -112,6 +113,7 @@ def tool_status(root: str | None = None, **_x) -> dict:
     c = store.connect(root)
     try:
         s = store.stats(c)
+        s["embedder"] = store.embedder_status(c)
     finally:
         c.close()
     s["root"] = root
@@ -284,6 +286,7 @@ def run_adapter_sink(source: str, root: str) -> dict:
     added = 0
     skipped = []
     c = store.connect(root)
+    store.stamp_touch(c)  # first touch claims (or verifies) the embedder stamp
     try:
         for line in stdout_b.decode().splitlines():
             line = line.strip()

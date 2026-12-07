@@ -34,6 +34,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kw_fts USING fts5(
 CREATE TABLE IF NOT EXISTS fingerprints(
     uri TEXT PRIMARY KEY, fp TEXT
 );
+CREATE TABLE IF NOT EXISTS store_meta(
+    key TEXT PRIMARY KEY, value TEXT
+);
 """
 
 
@@ -259,3 +262,55 @@ def stats(c: sqlite3.Connection) -> dict:
     dist = c.execute("SELECT kind, COUNT(*) FROM assets GROUP BY kind").fetchall()
     return {"total": sum(n for _, n in dist), "counts": {k: n for k, n in dist},
             "uris": c.execute("SELECT COUNT(DISTINCT uri) FROM assets").fetchone()[0]}
+
+
+def get_meta(c: sqlite3.Connection, key: str) -> str | None:
+    row = c.execute("SELECT value FROM store_meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def set_meta(c: sqlite3.Connection, key: str, value: str) -> None:
+    c.execute("INSERT OR REPLACE INTO store_meta(key, value) VALUES(?,?)", (key, value))
+    c.commit()
+
+
+def stamp_check(c: sqlite3.Connection, stamp: str) -> bool:
+    """Compare the store's embedder stamp against the loaded embedder. True = stale.
+
+    Vectors in this store came from a different embedder: results are plausible
+    but degraded until scripts/reindex.py re-embeds everything. The stamp is
+    written only when ABSENT — a pre-stamp corpus is claimed by the first embed
+    of the current engine (right for revision-pinned snapshots: same weights,
+    whoever built the store, since ORT is just the calculator), while a mismatch
+    is never auto-overwritten because a mid-reindex store is genuinely mixed and
+    must keep reporting stale. Only reindex rewrites the stamp.
+    """
+    prior = get_meta(c, "embedder")
+    if prior is None:
+        set_meta(c, "embedder", stamp)
+        return False
+    return prior != stamp
+
+
+def stamp_touch(c: sqlite3.Connection) -> None:
+    """First-touch stamp on any embed-capable lane. Self-guarding: a headless or
+    cold lane (no embedder resolvable) must never fail the tool call over the
+    stamp — status reports engine=None there. The broad catch is the point."""
+    try:
+        from .engine import embedder_stamp
+        stamp_check(c, embedder_stamp())
+    except Exception:
+        pass
+
+
+def embedder_status(c: sqlite3.Connection) -> dict:
+    """Which embedder made this store's vectors vs which is loadable now."""
+    out: dict = {"store": get_meta(c, "embedder")}
+    try:
+        from .engine import embedder_stamp
+        out["engine"] = embedder_stamp()
+        out["stale"] = out["store"] is not None and out["store"] != out["engine"]
+    except Exception:
+        out["engine"] = None
+        out["stale"] = None  # embedder unresolvable here: verdict withheld
+    return out

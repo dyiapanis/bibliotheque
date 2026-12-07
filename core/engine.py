@@ -318,3 +318,25 @@ def embed_audio(path: str) -> np.ndarray:
                     "attention_mask": p["attention_mask"].astype(np.int64),
                     "image_features": Z, "video_features": Z,
                     "audio_features": enc.astype(np.float32)})
+
+
+def embedder_stamp() -> str:
+    """Identity of the currently-loadable embedder: pinned revision + trunk size.
+
+    Size, not hash: hashing the ~480MB trunk on every status call is waste, while
+    the size still catches a hand-swapped model directory and a revision bump
+    rewrites the string anyway. upgrade: sha256 if a size-collision matters.
+    Never raises: a headless/cold lane must keep serving status; store.embedder_status
+    reports engine=None there instead of a verdict.
+    """
+    try:
+        from .model_pin import REVISION
+        trunk = os.path.join(snap_dir(), MODEL_FILES["trunk"])
+        sizes = [os.path.getsize(trunk)]
+        if os.path.lexists(trunk + "_data"):
+            # external-data export: the .onnx is a ~490KB wrapper, the ~480MB
+            # weights live beside it — stamp both or a weights swap goes unseen.
+            sizes.append(os.path.getsize(trunk + "_data"))
+        return f"eg2@{REVISION}:{'+'.join(map(str, sizes))}"
+    except Exception:
+        return "eg2@unresolved"
