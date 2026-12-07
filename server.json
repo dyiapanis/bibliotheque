@@ -3,12 +3,12 @@
   "name": "io.github.dyiapanis/bibliotheque",
   "title": "Bibliothèque",
   "description": "Local, multimodal, retrieval augmented generation across your documents, images, audio and video.",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "bibliotheque",
-      "version": "0.1.32",
+      "version": "0.1.33",
       "transport": {
         "type": "stdio"
       }
