@@ -9,8 +9,6 @@ from . import ingest as ing
 from . import store
 from . import search as se
 from .bookmarks import snapshot as bm_snapshot
-from .urlsafe import resolve_for_fetch, url_problem  # noqa: F401  (url_problem re-exported for callers)
-
 from .config_root import bookmarks_enabled  # noqa: E402
 from .config_root import default_root as _default_root, config_root as _shared_config_root  # noqa: E402
 
@@ -73,8 +71,9 @@ def _uri_path(source: str) -> str | None:
 
 
 def tool_add_source(source: str, root: str | None = None, **_x) -> dict:
-    """File, dir, http(s) URL, file(s):// alias, or adapter scheme URI
-    (e.g. raindrop://…/pcloud://…)."""
+    """File, dir, file(s):// alias, or adapter scheme URI
+    (e.g. raindrop://…/pcloud://…). http(s):// is not accepted: save the
+    page file into an indexed folder (or use a bookmark adapter) instead."""
     root = _root(root)
     if source.startswith(("files://", "file://")):
         # Syntax alias for the native walk lane: no adapter sink, no subprocess.
@@ -85,17 +84,11 @@ def tool_add_source(source: str, root: str | None = None, **_x) -> dict:
         source = p
     if "://" in source and not source.startswith(("http://", "https://")):
         return run_adapter_sink(source, root)
-    if source.startswith(("http://", "https://")):
-        fetched = fetch_url(source)
-        if fetched["code"] != "ok":
-            return fetched
-        p = fetched["path"]
-    else:
-        p = os.path.expanduser(source)
-        if p.endswith("/"):
-            p = p.rstrip("/")
-        if not os.path.exists(p):
-            return {"code": "not_found", "source": source}
+    p = os.path.expanduser(source)
+    if p.endswith("/"):
+        p = p.rstrip("/")
+    if not os.path.exists(p):
+        return {"code": "not_found", "source": source}
     c = store.connect(root)
     try:
         if os.path.isdir(p):
@@ -119,97 +112,6 @@ def tool_status(root: str | None = None, **_x) -> dict:
     s["root"] = root
     s["source_adapters"] = list_adapters(_adapter_root())
     return s
-
-
-# --- add_source lanes -------------------------------------------------------
-
-_UA = {"User-Agent": "Bibliothèque/1.0"}
-
-
-_MAX_REDIRECTS = 5
-
-
-def fetch_url(url: str) -> dict:
-    """Download (≤256MB, 120s) to the persistent cache; return {'code','path'}.
-
-    Redirects are followed here, not by curl, so every hop passes url_problem().
-    """
-    import shutil
-    if not shutil.which("curl"):
-        raise RuntimeError("curl not installed")
-    out = os.path.join(ing.cache_dir(), "_url", _fn_from_url(url))
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    target = url
-    for _hop in range(_MAX_REDIRECTS + 1):
-        pin, why = resolve_for_fetch(target)
-        if why or not pin:
-            return {"code": "blocked_url", "url": target, "detail": why or "no usable address"}
-        r = subprocess.run(
-            ["curl", "-fsS", "--proto", "=http,https", "--max-time", "120",
-             "--max-filesize", "268435456", "-w", "%{http_code}\t%{redirect_url}\t%{content_type}",
-             "--resolve", pin,
-             "-o", out, target],
-            capture_output=True, timeout=130,
-        )
-        if r.returncode != 0:
-            return {"code": "fetch_error", "url": target, "detail": r.stderr.decode()[-200:]}
-        # strip newlines only: str.strip() would delete the TRAILING TAB that
-        # separates an empty content_type, leaving rpartition nothing to split.
-        status, _, rest = r.stdout.decode(errors="replace").strip("\r\n").partition("\t")
-        # content_type is the LAST field: a raw tab inside redirect_url must stay
-        # part of the URL instead of truncating the redirect target.
-        nxt, _, ctype = rest.rpartition("\t")
-        if not (status.startswith("3") and nxt):
-            break
-        target = nxt
-    else:
-        return {"code": "fetch_error", "url": url, "detail": "too many redirects"}
-    size = os.path.getsize(out)
-    if size > 256 * 1024 * 1024:
-        os.unlink(out)
-        return {"code": "too_large", "url": url, "size": size}
-    if out.endswith(".bin"):
-        # Extensionless URL (/document, /download?id=…): the server told us what
-        # it sent, so name it by content type or ingest cannot sniff the format.
-        ext = _CONTENT_EXT.get(ctype.split(";")[0].strip().lower())
-        if ext:
-            renamed = out[:-4] + ext
-            os.replace(out, renamed)
-            out = renamed
-    return {"code": "ok", "path": out, "size": size}
-
-
-_CONTENT_EXT = {
-    "text/plain": ".txt",
-    "text/markdown": ".md",
-    "text/x-markdown": ".md",
-    "text/html": ".html",
-    "application/pdf": ".pdf",
-    "application/json": ".json",
-    "text/csv": ".csv",
-    "image/png": ".png",
-    "image/jpeg": ".jpg",
-    "image/webp": ".webp",
-    "audio/mpeg": ".mp3",
-    "audio/wav": ".wav",
-    "audio/x-wav": ".wav",
-    "audio/flac": ".flac",
-    "audio/mp4": ".m4a",
-    "audio/x-m4a": ".m4a",
-    "audio/ogg": ".ogg",
-    "application/ogg": ".ogg",
-    "audio/aac": ".aac",
-}
-
-
-def _fn_from_url(url: str) -> str:
-    import hashlib
-    import re
-    tail = os.path.basename(url.split("?")[0]) or "bin"
-    tail = re.sub(r"[^A-Za-z0-9._-]", "_", tail)[:64] or "bin"
-    if "." not in tail:
-        tail += ".bin"
-    return f"{hashlib.sha1(url.encode()).hexdigest()[:10]}-{tail}"
 
 
 class SecretScopeError(RuntimeError):

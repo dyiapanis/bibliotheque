@@ -19,7 +19,7 @@ _server_dir = os.path.dirname(os.path.abspath(__file__))
 _repo_root = os.path.dirname(_server_dir)
 sys.path.insert(0, _repo_root)
 
-SERVER_INFO = {"name": "bibliotheque", "version": "0.1.33"}
+SERVER_INFO = {"name": "bibliotheque", "version": "0.1.34"}
 _MODERN = "2026-07-28"
 _LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _VER_KEY = "io.modelcontextprotocol/protocolVersion"
@@ -63,7 +63,7 @@ def _table():
           },
          ["path"]),
         ("bibliotheque_add_source",
-         "Add one source: local file/dir, http(s) URL, or adapter scheme URI "
+         "Add one source: local file/dir or adapter scheme URI "
          "(raindrop://, pcloud://, obsidian://, rclone://backend:path).",
          T.tool_add_source,
          {"source": {"type": "string"},
