@@ -89,10 +89,8 @@ System tools are needed only by the lanes that use them:
 | `ffmpeg` | audio + video | `apt install ffmpeg` · `winget install Gyan.FFmpeg` · `brew install ffmpeg` |
 | `pandoc` | docx, odt, epub, rst, html, csv, rtf | `apt install pandoc` · `winget install JohnMacFarlane.Pandoc` · `brew install pandoc` |
 | `pdftotext` | pdf | `apt install poppler-utils` · `winget install oschwartz10612.Poppler` · `brew install poppler` |
-| `curl` | `add_source` on an http(s) URL | preinstalled on all three |
 
-`curl` ships with Linux and macOS and is present on Windows 10+ (a built-in
-`curl.exe`); `ffmpeg`, `pandoc` and `pdftotext` are not installed by default
+`ffmpeg`, `pandoc` and `pdftotext` are not installed by default
 anywhere. Everything else — numpy, onnxruntime, transformers, torch — is
 pip-installed from the declared dependencies.
 
@@ -213,11 +211,9 @@ Everything is optional and set through the environment:
 
 ## Adapters
 
-`add_source` accepts public `http(s)://` URLs (fetched with curl, capped at 256MB;
-every redirect hop is checked and loopback/private/link-local/metadata hosts are refused),
-`files://` and `file://` URIs (a syntax alias — the native walk, no adapter process),
-and source-scheme URIs (`<scheme>://...`) handled by adapters. Six ship in the
-box:
+`add_source` accepts `files://` and `file://` URIs (a syntax alias — the native
+walk, no adapter process), and source-scheme URIs (`<scheme>://...`) handled by
+adapters. Six ship in the box:
 
 - `dropbox://` — Dropbox through the desktop client's local folder, or any mirror
   (`DROPBOX_DIR` env). Skips Dropbox's own `.dropbox/` bookkeeping.

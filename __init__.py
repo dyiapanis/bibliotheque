@@ -107,7 +107,7 @@ def register(ctx) -> None:
     )
     reg(
         "bibliotheque_add_source",
-        "Add one source: local file/dir, http(s) URL, or adapter scheme URI "
+        "Add one source: local file/dir or adapter scheme URI "
         "(raindrop://, pcloud://, obsidian://, rclone://backend:path).",
         _tools.tool_add_source,
         {"source": {"type": "string"},
