@@ -1,0 +1,514 @@
+{
+  "gate": "bibliotheque-pdf-extraction-quality",
+  "fixture_count": 21,
+  "fixture_sha256": {
+    "text-basic": "8e1d0b4acd2a38ea4c44cab444619d52d8b43a901411946817440e3ee5108087",
+    "text-multipage-order": "523a5c3452001986ba0f5eb58ee1cc5c5bb2782aa69f593dcf08977d53e42a97",
+    "text-multicolumn": "55db83292b1bfd29fa4c21a708c3fa0082d1fb9f795ddcfb84992e03c31d85cd",
+    "font-variants": "3cac7976cd6f4629f0f3a3f5779b22b6194ce8de7a603120d17d73f8fdd1032a",
+    "font-inline-mixed": "b0a9572a001a4290e045fffba68b43d264b420a8fee67a68025418e24d8d3184",
+    "encoding-latin1": "200ba64c09fdb1bb544b629a08dfbfdd08b19e04115237724a849871b0181004",
+    "encoding-unicode-ttf": "1f05151f6eccba728c827f46bc31be7e7cd0c744b63cc9be26c8a55282952d43",
+    "numbers-dates": "4e4aaa1a8a6d2a9e192b32a513c0a233386d1f3f0902cb887b7cc07e1352096b",
+    "symbols-punctuation": "da16f376b6cc0b41b2988e7cf0934e6d5674177fa63a51d6895e6de9d462deaa",
+    "form-textfield": "47aa051389a42f93fcea09d429c1e2fa5d104da6dfcb2a98c450283bdbd6b2b7",
+    "form-checkbox": "4ef87364f1e8a0ed9fc168a056c25f420de15bc91405f2cd62c4b571fec8442c",
+    "form-mixed": "fd12094ab27a37737bd6a0c001c6aff06ea363dcae423550721fc327fcd197e1",
+    "list-bullets": "3573957f70cc981e16b4bf60cce988aaa49de0f550cb8b3eaaa11d69ce88f013",
+    "table-rows": "c72645b3d0f1e58e4d5131e96f609d2c344a652d943e26a4d7e652a813c65d26",
+    "long-text": "a6c8b4f0db7b896a5b4c04dee00fa5142cac5ca78c989337344c6cf31b39b62c",
+    "kitchen-sink": "ab9d3626e7f0d3024805350af6d87f6127fbf265602e84a5e659e20a14aaee68",
+    "scanned-image-simple": "8bdbac93abf79ea8edfaaffde66fa5d0c3a03262f6d3e7bbaa3f04836e4a6386",
+    "scanned-image-multipage": "2a5fb3e1bcd7a356090af9f07287407c99649312e6333597eca451d5b79d4f87",
+    "corrupt-truncated": "e4b04124910cbb6fd2af5efabf7037c9864ff295acda27241d18b80c115a0e97",
+    "corrupt-garbage": "f414faae8f976b0d633b6362c30061f806d1eebe8d678f3bf7a96f5109bf203e",
+    "corrupt-empty": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "versions": {
+    "pypdf": "7.3.1",
+    "pdfminer.six": "20260107",
+    "pdftotext": "pdftotext version 25.03.0"
+  },
+  "candidates": {
+    "pypdf": {
+      "results": [
+        {
+          "id": "text-basic",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.055
+        },
+        {
+          "id": "text-multipage-order",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "text-multicolumn",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "font-variants",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "font-inline-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "encoding-latin1",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "encoding-unicode-ttf",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "numbers-dates",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "symbols-punctuation",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "form-textfield",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "form-checkbox",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "form-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "list-bullets",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "table-rows",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "long-text",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "kitchen-sink",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "scanned-image-simple",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "scanned-image-multipage",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "corrupt-truncated",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "corrupt-garbage",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "corrupt-empty",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        }
+      ],
+      "failures": 0,
+      "seconds": 0.07,
+      "failed_ids": []
+    },
+    "pdfminer.six": {
+      "results": [
+        {
+          "id": "text-basic",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.031
+        },
+        {
+          "id": "text-multipage-order",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "text-multicolumn",
+          "kind": "normal",
+          "ok": false,
+          "detail": "snippet missing or out of required order: 'RIGHT COLUMN SENTENCE ONE FOLLOWS'",
+          "seconds": 0.002
+        },
+        {
+          "id": "font-variants",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "font-inline-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "encoding-latin1",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "encoding-unicode-ttf",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "numbers-dates",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "symbols-punctuation",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "form-textfield",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "form-checkbox",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "form-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "list-bullets",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "table-rows",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "long-text",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "kitchen-sink",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "scanned-image-simple",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "scanned-image-multipage",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.001
+        },
+        {
+          "id": "corrupt-truncated",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "corrupt-garbage",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "corrupt-empty",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        }
+      ],
+      "failures": 1,
+      "seconds": 0.06,
+      "failed_ids": [
+        "text-multicolumn"
+      ]
+    },
+    "pdftotext (reference only)": {
+      "results": [
+        {
+          "id": "text-basic",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        },
+        {
+          "id": "text-multipage-order",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.015
+        },
+        {
+          "id": "text-multicolumn",
+          "kind": "normal",
+          "ok": false,
+          "detail": "snippet missing or out of required order: 'RIGHT COLUMN SENTENCE ONE FOLLOWS'",
+          "seconds": 0.014
+        },
+        {
+          "id": "font-variants",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "font-inline-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "encoding-latin1",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "encoding-unicode-ttf",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "numbers-dates",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.015
+        },
+        {
+          "id": "symbols-punctuation",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "form-textfield",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.024
+        },
+        {
+          "id": "form-checkbox",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        },
+        {
+          "id": "form-mixed",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "list-bullets",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        },
+        {
+          "id": "table-rows",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        },
+        {
+          "id": "long-text",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "kitchen-sink",
+          "kind": "normal",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        },
+        {
+          "id": "scanned-image-simple",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "scanned-image-multipage",
+          "kind": "scanned",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "corrupt-truncated",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.017
+        },
+        {
+          "id": "corrupt-garbage",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.014
+        },
+        {
+          "id": "corrupt-empty",
+          "kind": "corrupt",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.015
+        }
+      ],
+      "failures": 1,
+      "seconds": 0.31,
+      "failed_ids": [
+        "text-multicolumn"
+      ],
+      "note": "reference metrics only, not a selection candidate"
+    }
+  },
+  "form_field_value_in_extracted_text": {
+    "pypdf": false,
+    "pdfminer.six": false,
+    "pdftotext (reference only)": true
+  },
+  "selection": {
+    "winner": "pypdf",
+    "failures_by_candidate": {
+      "pypdf": 0,
+      "pdfminer.six": 1
+    },
+    "rule": "fewest failing fixtures across all assertions; pdftotext excluded (reference only)"
+  }
+}

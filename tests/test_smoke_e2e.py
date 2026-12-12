@@ -5,7 +5,7 @@ Direct-run: python3 tests/test_smoke_e2e.py  (exit 0 = all pass)
 
 This is the one test that proves the platform can actually *run* the engine, as
 opposed to importing it. Every CI lane runs it; md + png only, so it needs no
-ffmpeg/pandoc/pdftotext and no network beyond the pinned model cache.
+converter lane and no network beyond the pinned model cache.
 """
 import base64
 import os

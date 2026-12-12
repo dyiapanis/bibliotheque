@@ -7,7 +7,9 @@ Adapted from the independent reviewer's probes (review_bibliotheque/probe.py).
 import json
 import os
 import shutil
+import subprocess
 import sys
+import sysconfig
 try:  # pre-bind venv copies before engine prepends ~/pylibs2 (fleet env only)
     import regex  # noqa: F401
     import PIL  # noqa: F401 — pylibs2/PIL is a broken shadow (no _imaging)
@@ -15,6 +17,7 @@ except ImportError:  # clean envs (CI) have no pylibs2 shadow to guard against
     pass
 import tempfile
 import wave
+from unittest import mock
 
 import numpy as np
 
@@ -58,6 +61,91 @@ def main() -> int:
 
     tmp = tempfile.mkdtemp(prefix="mrtest-")
     try:
+        # Declared wheels must supply working executables without ambient PATH tools.
+        with mock.patch.dict(os.environ, {"PATH": os.path.join(tmp, "no-system-tools")}):
+            ffmpeg = ingest._converter_path("ffmpeg")
+            pandoc = ingest._converter_path("pandoc")
+            ff = subprocess.run([ffmpeg, "-version"], capture_output=True, timeout=30)
+            pd = subprocess.run([pandoc, "--version"], capture_output=True, timeout=30)
+        purelib = os.path.realpath(sysconfig.get_paths()["purelib"])
+        contained = all(os.path.commonpath([os.path.realpath(p), purelib]) == purelib
+                        for p in (ffmpeg, pandoc))
+        check("bundled converters execute without PATH",
+              ff.returncode == 0 and pd.returncode == 0 and contained
+              and os.path.isfile(ffmpeg) and os.path.isfile(pandoc),
+              f"ffmpeg={ffmpeg} rc={ff.returncode}; pandoc={pandoc} rc={pd.returncode}")
+        try:
+            ingest._converter_path("unknown")
+            unknown_value_error = False
+        except ValueError:
+            unknown_value_error = True
+        check("unknown converter remains a programming error", unknown_value_error)
+
+        import imageio_ffmpeg
+        import pypandoc
+        with mock.patch.object(imageio_ffmpeg, "get_ffmpeg_exe", return_value=sys.executable):
+            try:
+                ingest._converter_path("ffmpeg")
+                external_ffmpeg_code = "no error"
+            except ingest.ConverterError as ex:
+                external_ffmpeg_code = ex.code
+        check("FFmpeg helper cannot escape its bundled package",
+              external_ffmpeg_code == "converter_unavailable", external_ffmpeg_code)
+        with mock.patch.object(pypandoc, "get_pandoc_path", return_value="pandoc") as helper:
+            preferred_pandoc = ingest._converter_path("pandoc")
+        check("newer system Pandoc cannot replace the bundled payload",
+              preferred_pandoc == pandoc, f"expected={pandoc} resolved={preferred_pandoc}")
+        check("bundled Pandoc bypasses system discovery entirely", not helper.called)
+
+        win_pkg = os.path.join(tmp, "win-pypandoc")
+        win_files = os.path.join(win_pkg, "files")
+        os.makedirs(win_files)
+        win_stem = os.path.join(win_files, "pandoc")
+        win_exe = win_stem + ".exe"
+        open(win_exe, "wb").write(b"Windows executable placeholder")
+        with mock.patch.object(pypandoc, "__file__", os.path.join(win_pkg, "__init__.py")), \
+                mock.patch.object(pypandoc, "get_pandoc_path", return_value=win_stem), \
+                mock.patch.object(ingest.os, "name", "nt"):
+            resolved_win = ingest._converter_path("pandoc")
+        check("Windows extensionless Pandoc resolves to its bundled exe",
+              resolved_win == os.path.realpath(win_exe), resolved_win)
+
+        converter_calls = (
+            ("pdf", lambda: ingest.doc_text("broken.pdf")),
+            ("pandoc", lambda: ingest.doc_text("broken.docx")),
+            ("audio", lambda: ingest.wav16_mono("broken.mp3")),
+            ("video", lambda: list(ingest._video_frames("broken.mp4", "file:///broken.mp4"))),
+        )
+        exec_codes = []
+        for _, call in converter_calls:
+            with mock.patch.object(ingest, "_converter_path", return_value="/bundle/tool"), \
+                    mock.patch.object(ingest.subprocess, "run", side_effect=OSError("exec failed")):
+                try:
+                    call()
+                    exec_codes.append("no error")
+                except ingest.ConverterError as ex:
+                    exec_codes.append(ex.code)
+        check("converter exec OSError is converter_unavailable on every lane",
+              exec_codes == ["converter_unavailable"] * 4, str(exec_codes))
+
+        try:
+            ingest.doc_text(os.path.join(tmp, "vanished.pdf"))
+            missing_pdf_code = "no error"
+        except ingest.ConverterError as ex:
+            missing_pdf_code = ex.code
+        check("missing PDF is read_error, not corrupt_format", missing_pdf_code == "read_error",
+              missing_pdf_code)
+        killed = subprocess.CompletedProcess(args=["pdf_worker"], returncode=-9,
+                                             stdout=b"", stderr=b"")
+        with mock.patch.object(ingest.subprocess, "run", return_value=killed):
+            try:
+                ingest.doc_text("killed.pdf")
+                killed_pdf_code = "no error"
+            except ingest.ConverterError as ex:
+                killed_pdf_code = ex.code
+        check("signalled PDF worker is read_error, not corrupt_format", killed_pdf_code == "read_error",
+              killed_pdf_code)
+
         # --- D1: text chunk spans are real char offsets, distinct per block ---
         t = ingest.text_chunks("x" * 700 + "\n\n" + "y" * 700 + "\n\n" + "z" * 100)
         check("text_chunks groups 3 paras to 2 blocks", len(t) == 2, str([(s, e) for s, e, _ in t]))
@@ -154,6 +242,46 @@ def main() -> int:
         open(p_empty, "w").write("\n\n")
         n, skip = ingest.index_file(c, p_empty)
         check("empty file skipped with code empty", n == 0 and skip[0]["code"] == "empty", str(skip))
+
+        # Converter failures are typed, visible in bulk reports, and never leave rows.
+        p_missing = os.path.join(tmp, "missing-converter.mp4")
+        open(p_missing, "wb").write(b"not a real video")
+        unavailable = ingest.ConverterError("converter_unavailable", "bundle absent")
+        with mock.patch.object(ingest, "_converter_path", side_effect=unavailable):
+            n, skip = ingest.index_file(c, p_missing)
+        check("missing converter is not corrupt_format",
+              n == 0 and skip[0]["code"] == "converter_unavailable", str(skip))
+
+        bulk = os.path.join(tmp, "bulk")
+        os.mkdir(bulk)
+        open(os.path.join(bulk, "clip.mp4"), "wb").write(b"not a real video")
+        bulk_c = store.connect(bulk)
+        with mock.patch.object(ingest, "_converter_path", side_effect=unavailable):
+            report = ingest.index_dir(bulk_c, bulk)
+        check("index_dir surfaces converter_unavailable count",
+              report["converter_unavailable"] == 1 and report["skipped"] == 1
+              and report["skipped_detail"][0]["code"] == "converter_unavailable", str(report))
+        bulk_c.close()
+
+        p_zip = os.path.join(tmp, "zip-output.docx")
+        open(p_zip, "wb").write(b"docx placeholder")
+        zip_result = subprocess.CompletedProcess(
+            args=["pandoc"], returncode=0, stdout=b"PK\x03\x04binary", stderr=b"")
+        with mock.patch.object(ingest, "_converter_path", return_value="/bundled/pandoc"), \
+                mock.patch.object(ingest.subprocess, "run", return_value=zip_result):
+            n, skip = ingest.index_file(c, p_zip)
+        zip_rows = c.execute("SELECT COUNT(*) FROM assets WHERE uri=?", (p_zip,)).fetchone()[0]
+        check("pandoc zip-binary guard prevents indexing",
+              n == 0 and zip_rows == 0 and "zip-binary" in skip[0]["detail"], str(skip))
+
+        unicode_text = "Résumé — naïve\n\nПривет — Γειά"
+        unicode_result = subprocess.CompletedProcess(
+            args=["pandoc"], returncode=0, stdout=unicode_text.encode("utf-8"), stderr=b"")
+        with mock.patch.object(ingest, "_converter_path", return_value="/bundled/pandoc"), \
+                mock.patch.object(ingest.subprocess, "run", return_value=unicode_result):
+            decoded = ingest.doc_text(p_zip)
+        check("pandoc output is decoded as UTF-8 on every OS", decoded == unicode_text,
+              repr(decoded))
         c.close()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

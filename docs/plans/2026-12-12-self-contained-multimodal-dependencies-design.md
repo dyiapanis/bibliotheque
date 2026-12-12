@@ -31,7 +31,7 @@ explain the optional `scripts/reindex.py` path for consistent re-extraction.
 - `tests/test_dependency_sync.py` requires identical dependency names and
   specifiers in `requirements.txt`, `plugin.yaml` and `pyproject.toml`.
 - Linux probes by the first independent reviewer verified working binary wheels
-  for `imageio-ffmpeg==0.8.2` and `pypandoc-binary==1.17`. Windows/macOS wheel
+  for `imageio-ffmpeg==0.8.2` and `pypandoc-binary==1.16.2`. Windows/macOS wheel
   behaviour remains a CI acceptance gate.
 - Pandoc stays a subprocess. `pypandoc` supplies the binary path; Bibliotheque
   keeps its existing `subprocess.run(..., timeout=120)` boundary.
@@ -43,16 +43,21 @@ explain the optional `scripts/reindex.py` path for consistent re-extraction.
 Files: `pyproject.toml`, `requirements.txt`, `plugin.yaml`,
 `scripts/mcp_launch.py`, `core/ingest.py`.
 
-- Add `imageio-ffmpeg==0.8.2` and `pypandoc-binary==1.17` unconditionally and
+- Add `imageio-ffmpeg==0.8.2` and `pypandoc-binary==1.16.2` unconditionally and
   identically to all three dependency declarations.
 - Probe `imageio_ffmpeg` and `pypandoc` (module names, not distribution names)
   in `mcp_launch.py`.
 - Resolve FFmpeg through `imageio_ffmpeg.get_ffmpeg_exe()` at every use:
   `wav16_mono` and `_video_frames`, plus video fixture generation.
 - Resolve Pandoc through `pypandoc.get_pandoc_path()` in `doc_text` and parity
-  fixture generation. Keep argument-list subprocess calls and existing guards.
-- Prove the calls work with system converter locations removed from PATH.
-  Do not add a second optional system-tool path.
+  fixture generation, but prefer the package's own `files/pandoc` payload when
+  the helper reports an outside path. Upstream deliberately prefers a newer
+  system Pandoc; that result must never displace the declared wheel.
+- Accept only a resolved file inside the helper package's own `binaries`/`files`
+  directory. Both upstream helpers can otherwise select PATH executables or
+  environment overrides; those escapes become `converter_unavailable`.
+- Prove the calls work with system converter locations removed from PATH and
+  with a fake newer system Pandoc on PATH. Do not add a system-tool fallback.
 
 ### 2. Type converter failures and preserve safety guards
 
@@ -62,18 +67,20 @@ Files: `core/ingest.py`, `tests/test_ingest_units.py`,
 - Add a small converter exception carrying a stable skip code instead of
   classifying converter failures by message text.
 - Missing/broken bundled binaries produce `converter_unavailable`, never
-  `corrupt_format`.
+  `corrupt_format`. One shared execution wrapper also maps `OSError` from every
+  PDF/Pandoc/FFmpeg spawn to that infrastructure code.
 - Preserve the Pandoc `PK\x03\x04` zip-binary guard; add a regression test that
   such output raises and is never indexed.
-- PDF nonzero exit/corrupt input becomes `read_error`; timeout becomes a
-  distinct converter timeout outcome.
+- PDF worker exit 1 becomes `corrupt_format`; exit 2 remains
+  `converter_unavailable`; exit 3 or a POSIX signal becomes `read_error`;
+  timeout becomes a distinct converter timeout outcome.
 - `index_dir` returns a distinct `converter_unavailable` count alongside its
   existing counts and includes the code in `skipped_detail`. CI ingestion
   assertions fail when that count is nonzero.
 
 ### 3. Select and integrate the PDF extractor behind a real quality gate
 
-Files: `core/ingest.py`, new `core/pdf_text_worker.py`,
+Files: `core/ingest.py`, new `core/pdf_worker.py`,
 `tests/fixtures/pdf/*`, new direct-run PDF gate test, the three dependency
 declarations and `scripts/mcp_launch.py`.
 
@@ -95,6 +102,10 @@ declarations and `scripts/mcp_launch.py`.
   preserves a hard, killable extraction boundary on every OS. Pass only the file
   path; `subprocess.run` reaps the child. Remove `pdftotext` rather than retain
   two optional extraction paths.
+- Keep valid documents with sparse broken font maps: up to four invalid glyphs,
+  or at most 1% of extracted characters, become visible U+FFFD replacements.
+  Denser corruption fails as `corrupt_format`; this still rejects the synthetic
+  missing-ToUnicode garbage case instead of indexing it.
 
 ### 4. Make CI prove the product contract
 
@@ -125,6 +136,57 @@ converter claims, and this design plan's verification record.
 - Disclose that the bundled FFmpeg and Pandoc binaries carry their own GPL
   licences and remain separate programs; Bibliotheque's MIT licence is unchanged.
 - Document the no-automatic-reindex decision and optional reindex command.
+
+## Measured PDF selection
+
+The independent fixture run and a parent rerun both selected `pypdf==7.3.1`.
+The corpus contains 21 deterministic PDFs (16 text-bearing, two raster-only,
+three corrupt) plus ordered-snippet assertions, SHA-256 fixture hashes,
+generator and comparison script under `tests/fixtures/pdf/`.
+
+- `pypdf`: zero failing fixtures.
+- `pdfminer.six==20260107`: one failure (`text-multicolumn` order).
+- Poppler `pdftotext` reference: the same multi-column failure; not a candidate.
+- Production `tests/test_pdf_gate.py` exercises `doc_text`, real indexing,
+  scanned-empty behavior, corrupt rollback, timeout and missing-library codes.
+- Form fixtures assert labels and layout text, not AcroForm field-value
+  extraction. OCR, encrypted/rotated/CJK/RTL and adversarial PDFs remain outside
+  this gate rather than being implied by it.
+- A 60-document real TeX documentation probe produced 43 text-bearing results,
+  15 image-only/empty results and two corrupt outcomes. Nine valid manuals that
+  previously failed on 1-4 sparse glyph defects now retain 44,462-88,828 bytes
+  of extracted text with visible replacements. The remaining failures are one
+  malformed file and one short math document with broadly garbled equations.
+
+## Portability corrections after independent review
+
+- `pypandoc-binary==1.17` ships the same x86_64 Mach-O payload in both macOS
+  wheels (119,565,632 bytes; SHA-256
+  `d7b1e75cd20ee6a788a1399492be07d4559949e18e55f34cfc5c91807fdfa90d`), also
+  reported upstream as issue #447. Pinning 1.16.2 globally provides matching
+  native Linux x86-64, Windows AMD64 and macOS ARM64 payloads without Rosetta or
+  platform-marker dependency drift.
+- A fake `pandoc 99.0` on PATH reproduced upstream's system preference. The
+  resolver still selected the wheel payload and converted an RST document; the
+  fake executable was never used for conversion.
+- Final clean-environment gates: all 23 repository test scripts pass with
+  `PATH=/nonexistent`; ingest units 38, PDF gate 32, video lane 29. Linux
+  installed bytes for the two binary wheels: 333,282,882; glibc Linux x86_64
+  wheel downloads plus pypdf: 102,485,380 bytes.
+- GitHub's standard `macos-15` runner is ARM64; CI asserts `uname -m` is
+  `arm64` so a future label change cannot silently turn into an Intel run.
+- The rebuilt wheel was installed and exercised from outside the checkout with
+  no PATH. It extracted PDF text, preserved Unicode through Pandoc, decoded
+  4,000 audio samples, and retained one frame from a 0.6-second H.264 clip.
+  Explicit `out_range=full,format=yuvj420p` conversion preserves colour: the
+  blue fixture decodes as RGB 0,0,254 rather than limited-range 16,15,239.
+- All three CI jobs build and install the wheel, run the installed-package smoke
+  with no PATH, and run the document, PDF and video gates with no PATH. Workflow
+  YAML and gate presence are validated locally; the remote three-OS run remains
+  a publication gate, not a claimed local result.
+- PDF filesystem errors and terminated workers are `read_error`, not corrupt
+  documents. Bundled Pandoc resolution returns before system discovery, so even
+  `pandoc --version` is not executed when the payload exists.
 
 ## Acceptance criteria
 
