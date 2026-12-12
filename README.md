@@ -61,7 +61,7 @@ How it runs:
   ```
 
   Set `BIBLIOTHEQUE_AUTO_BOOTSTRAP=1` to have the launcher run that on start. It is
-  off by default: a first run pulls ~1.7 GB, longer than most clients wait.
+  off by default: a first run pulls ~2.0 GB, longer than most clients wait.
 - Local-only: no cloud services. The corpus lives at `<root>/.corpus/store.db`.
 
 Documents and media are embedded by the same model into the same vector space
@@ -82,17 +82,21 @@ macOS wheels, and their arm64 wheels require macOS 14.0 — an Intel Mac or a
 macOS 13 machine cannot install this engine. CI runs the real engine on macOS
 (arm64), Windows and Linux, ingest to search, on every commit.
 
-System tools are needed only by the lanes that use them:
+Core converters ship in the normal Python dependencies: `imageio-ffmpeg`
+provides FFmpeg for audio/video, `pypandoc-binary` provides Pandoc for office
+and markup documents, and `pypdf` extracts PDF text in an isolated worker.
+There is no `apt`, `winget`, `brew`, Poppler, Rosetta or PATH setup step.
+Pandoc is pinned to `pypandoc-binary==1.16.2`: its macOS arm64 wheel contains
+native ARM64 code, whereas the 1.17 wheel is mis-tagged Intel code
+([upstream #447](https://github.com/JessicaTegner/pypandoc/issues/447)).
 
-| Tool | Used for | Install |
-|---|---|---|
-| `ffmpeg` | audio + video | `apt install ffmpeg` · `winget install Gyan.FFmpeg` · `brew install ffmpeg` |
-| `pandoc` | docx, odt, epub, rst, html, csv, rtf | `apt install pandoc` · `winget install JohnMacFarlane.Pandoc` · `brew install pandoc` |
-| `pdftotext` | pdf | `apt install poppler-utils` · `winget install oschwartz10612.Poppler` · `brew install poppler` |
-
-`ffmpeg`, `pandoc` and `pdftotext` are not installed by default
-anywhere. Everything else — numpy, onnxruntime, transformers, torch — is
-pip-installed from the declared dependencies.
+The two binary wheels add 333,282,882 bytes (~317.8 MiB) of installed files on
+Linux x86_64. The corresponding glibc Linux x86_64 wheels plus `pypdf` add
+102,485,380 bytes (~97.7 MiB) of downloads; sizes vary by platform. They carry
+separately licensed upstream programs: the FFmpeg build reports GPL/version3
+build flags and Pandoc is GPL-2.0; the Python wrappers are BSD-2-Clause and MIT
+respectively. Upstream licence and source terms apply to those binaries.
+Bibliotheque's own code remains MIT.
 
 ## Install
 
@@ -111,19 +115,23 @@ pipx install git+https://github.com/dyiapanis/bibliotheque              # or: bi
 hermes plugins install dyiapanis/bibliotheque    # Hermes reads python_dependencies
 ```
 
-The engine needs numpy, onnxruntime, transformers and torch (~1.7 GB with the
-model weights); `pipx`/`uvx`/`hermes` install that for you. Running from a bare
-checkout instead, see the MCP section below.
+The engine and bundled converters are declared Python dependencies (~2.0 GB
+with the model weights); `pipx`/`uvx`/`hermes` install them for you. Running
+from a bare checkout instead, see the MCP section below.
+
+Upgrading does not automatically rewrite an existing corpus. Existing rows stay
+searchable; new and changed files use the bundled converters. To re-extract a
+source tree with the current lanes, run
+`python scripts/reindex.py [--root ROOT] PATH [PATH ...]`.
 
 Python dependencies: `pip install -r requirements.txt`.
 
 Runs on Linux, Windows and macOS 14+ on Apple Silicon — see [System
-Requirements](#system-requirements) for memory, disk and the system-tool table.
-On Windows and macOS those tools are not preinstalled; the table has the
-`winget`/`brew` commands. The corpus cache lives at `~/.cache/bibliotheque`
-(`%USERPROFILE%\.cache\bibliotheque` on Windows); adapters are python scripts run
-through the current interpreter, so they need neither the executable bit nor a
-shebang.
+Requirements](#system-requirements) for memory, disk and bundled-converter
+details. No OS converter installation is needed. The corpus cache lives at
+`~/.cache/bibliotheque` (`%USERPROFILE%\.cache\bibliotheque` on Windows);
+adapters are python scripts run through the current interpreter, so they need
+neither the executable bit nor a shebang.
 
 The embedding weights are not downloaded on startup. Once, before first search:
 
@@ -139,10 +147,13 @@ runs offline (`HF_HUB_OFFLINE=1`).
 
 - Hybrid retrieval: semantic vectors plus an FTS5/BM25 keyword lane, fused with
   reciprocal rank fusion. Exact-string lookups and meaning searches both work.
-- Documents and media in one index: pdf via `pdftotext`, docx/odt/epub/rst/html/csv/rtf
-  via `pandoc`, plus images, audio, subtitles, and video (mp4/mov/mkv/webm/avi/m4v —
+- Documents and media in one index: pdf via an isolated `pypdf` worker,
+  docx/odt/epub/rst/html/csv/rtf via bundled Pandoc, plus images, audio,
+  subtitles, and video (mp4/mov/mkv/webm/avi/m4v —
   frames at 0.5 fps + the audio track; >8 min of footage is sampled to the first 240
-  frames and reports `frame_cap`).
+  frames and reports `frame_cap`). Sparse broken PDF font mappings retain valid
+  text with visible replacement characters; predominantly garbled extraction is
+  rejected as `corrupt_format` instead of polluting the index.
 - Local email archives as ordinary files: `.eml` (or a folder of them), mbox
   (`.mbox`/`.mbx`, or any file starting with a `"From "` separator line), and
   Maildir (`cur/`, `new/`, `tmp/` — messages are extensionless but indexed when the
@@ -185,8 +196,9 @@ vectors at cosine 1.000000 (`tests/fixtures/golden.json`, enforced by
 
 ## What it touches
 
-No telemetry. It shells out to `curl` (http sources), `ffmpeg`, `pandoc`,
-`pdftotext`, and `rclone` when those lanes are used, and to whatever adapter
+No telemetry. It uses Python HTTP clients for HTTP sources, shells out to
+bundled `ffmpeg` and `pandoc` and to `rclone` when those lanes are used, starts
+an isolated Python worker for `pypdf`, and runs whatever adapter
 you drop in `sources.d/`. It reads the paths you pass plus the corpus at `root`
 (`bibliotheque-config.yaml` `root:`, else `BIBLIOTHEQUE_ROOT`, else `~/.bibliotheque`). The Raindrop adapter calls
 `api.raindrop.io` with `RAINDROP_API_TOKEN` — optional; inside Hermes the token
@@ -246,8 +258,12 @@ Tests are direct-run scripts, not pytest-collectable:
 
 The fixtures under `tests/fixtures/` are synthetic and deterministic, and nothing
 contacts the network. `tests/bench_engine.py` and `scripts/bench.sh` are the
-local benchmark harness. CI runs the model-free suites on Linux and Windows,
-plus the full parity lane on Linux.
+local benchmark harness. CI runs the protocol, contract and adapter suites on
+Linux, Windows and Apple Silicon. On all three, it builds and installs the wheel,
+then exercises the installed package plus the PDF, document and audio/video gates
+with `PATH` disabled. Linux additionally checks pinned golden parity. The
+`macos-15` runner is asserted to be `arm64`, so no Intel payload can satisfy the
+macOS lane.
 
 ## Acknowledgements
 

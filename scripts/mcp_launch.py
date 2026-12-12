@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "mcp_server.py")
 REPO = os.path.dirname(HERE)
 REQUIREMENTS = os.path.join(REPO, "requirements.txt")
-PROBE = "import numpy, onnxruntime, transformers, torch"
+PROBE = "import numpy, onnxruntime, transformers, torch, imageio_ffmpeg, pypandoc, pypdf"
 TIMEOUT = 180
 
 
@@ -87,7 +87,8 @@ def main() -> int:
         alt = "  (install uv and this launcher can build the environment itself)\n"
     print(
         "bibliotheque: no Python interpreter with the engine stack was found.\n"
-        "  needs: numpy, onnxruntime, transformers, torch\n"
+        "  needs: numpy, onnxruntime, transformers, torch, "
+        "imageio-ffmpeg, pypandoc-binary, pypdf\n"
         f"  tried: {[c for c in candidates if c]}\n"
         "  fix, once:\n"
         f"    python3 -m venv {os.path.join(data, 'venv')}\n"

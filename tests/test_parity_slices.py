@@ -33,7 +33,7 @@ def setup_corpus():
     md = f"{TMP_ROOT}/docs/source.md"
     with open(md, "w") as f:
         f.write("# Ledger notes\n\nThe quarterly reconciliation is due Friday.\n\nSecond paragraph for chunking.")
-    subprocess.run(["pandoc", md, "-o", f"{TMP_ROOT}/docs/ledger.docx"], check=True)
+    subprocess.run([ingest._converter_path("pandoc"), md, "-o", f"{TMP_ROOT}/docs/ledger.docx"], check=True)
     # (3) plain text w/ exact keyword
     with open(f"{TMP_ROOT}/docs/zebra.md", "w") as f:
         f.write("The zebra escaped through the northern gate at dawn.")

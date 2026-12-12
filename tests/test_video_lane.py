@@ -1,6 +1,6 @@
-"""Video lane: ffmpeg-sampled frames + audio track, silent-video fallback, frame cap.
+"""Video lane: bundled-ffmpeg frames + audio, silent fallback, frame cap.
 
-Run: python tests/test_video_lane.py   (embeds a few frames — needs ffmpeg; skips if absent)
+Run: python tests/test_video_lane.py (needs the declared runtime and model).
 """
 import os
 import shutil
@@ -19,10 +19,6 @@ sys.path.insert(0, REPO)
 
 from core import ingest, store  # noqa: E402
 
-if not shutil.which("ffmpeg"):
-    print("SKIP test_video_lane: ffmpeg not installed (mac/windows CI lanes)")
-    sys.exit(0)
-
 
 def check(name, cond, detail=None):
     if not cond:
@@ -33,7 +29,7 @@ def check(name, cond, detail=None):
 
 def gen_video(path, audio=True):
     """3-second 320x240 testsrc, optional 440 Hz sine track. mpeg4+aac: stock codecs."""
-    cmd = ["ffmpeg", "-y", "-v", "error"]
+    cmd = [ingest._converter_path("ffmpeg"), "-y", "-v", "error"]
     if audio:
         cmd += ["-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=10",
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
@@ -43,6 +39,22 @@ def gen_video(path, audio=True):
                 "-c:v", "mpeg4", "-qscale:v", "5"]
     cmd += [path]
     subprocess.run(cmd, check=True, capture_output=True, timeout=300)
+
+
+def gen_blue_h264(path, duration):
+    """Solid-colour limited-range H.264 for sampling and JPEG colour checks."""
+    subprocess.run([
+        ingest._converter_path("ffmpeg"), "-y", "-v", "error",
+        "-f", "lavfi", "-i", f"color=c=blue:s=64x64:d={duration}:r=5",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", path,
+    ], check=True, capture_output=True, timeout=300)
+
+
+def thumb_rgb(png):
+    import io
+    from PIL import Image
+    with Image.open(io.BytesIO(png)) as image:
+        return image.convert("RGB").getpixel((0, 0))
 
 
 def kinds(c, uri):
@@ -92,6 +104,30 @@ try:
               len(rows3))
         check("silent has no audio rows", not [r for r in rows3 if r[0] == "audio"], rows3)
 
+    # --- short H.264: no periodic sample is due, so retain the first frame
+    short = os.path.join(root, "short_h264.mp4")
+    gen_blue_h264(short, 0.6)
+    ns, skips = ingest.index_file(c, short)
+    short_frames = [x for x in kinds(c, short) if x[0] == "video" and x[1] >= 0]
+    check("short H.264 yields a first-frame fallback",
+          ns > 0 and not skips and len(short_frames) == 1 and short_frames[0][3],
+          (ns, skips, short_frames))
+    short_rgb = thumb_rgb(short_frames[0][3])
+    check("first-frame fallback expands JPEG colour range",
+          short_rgb[0] < 8 and short_rgb[1] < 8 and short_rgb[2] > 245, short_rgb)
+
+    # --- ordinary sampling uses the same explicit full-range MJPEG conversion
+    blue = os.path.join(root, "blue_h264.mp4")
+    gen_blue_h264(blue, 3)
+    with um.patch.object(ingest, "embed_image", return_value=[0.0] * 768):
+        blue_frames, blue_warnings = ingest._video_frames(blue, "file:///blue_h264.mp4")
+    check("ordinary H.264 sampling remains unchanged",
+          len(blue_frames) == 2 and not blue_warnings, (len(blue_frames), blue_warnings))
+    blue_rgb = thumb_rgb(blue_frames[0]["thumb"])
+    check("sampled H.264 JPEG preserves blue colour",
+          blue_rgb[0] < 8 and blue_rgb[1] < 8 and blue_rgb[2] > 245, blue_rgb)
+    os.unlink(blue)  # direct frame probe; keep the later directory counts unchanged
+
     # --- frame cap cut + warning rides the successful index
     capmp4 = os.path.join(root, "capped.mp4")
     gen_video(capmp4)
@@ -105,6 +141,7 @@ try:
     # --- index_dir keeps counters clean while carrying the warning
     res = ingest.index_dir(c, root, incremental=True)
     check("index_dir counts unchanged files", res["unchanged"] >= 3 and res["added"] == 0, res)
+    check("index_dir reports no missing converters", res["converter_unavailable"] == 0, res)
 
     # --- search over video rows (real store, live engine)
     from core.engine import embed_doc

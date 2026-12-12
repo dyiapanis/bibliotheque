@@ -11,7 +11,9 @@ import base64
 import io
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 from html.parser import HTMLParser
@@ -31,9 +33,9 @@ AUDIO_EXT = {"wav", "mp3", "m4a", "ogg", "flac", "aac"}
 VIDEO_EXT = {"mp4", "mov", "mkv", "webm", "avi", "m4v"}
 EMAIL_MSG_EXT = {"eml"}
 EMAIL_MBOX_EXT = {"mbox", "mbx"}
-# Document formats via external converters (parity with the fleet doc-RAG corpus):
-#   pandoc: docx odt epub rst html csv rtf
-#   pdftotext (poppler): pdf
+# Document formats through declared Python dependencies (fleet doc-RAG parity):
+#   bundled Pandoc: docx odt epub rst html csv rtf
+#   isolated pypdf worker: pdf
 DOC_PANDOC_EXT = {"docx", "odt", "epub", "rst", "html", "htm", "csv", "rtf"}
 DOC_PDF_EXT = {"pdf"}
 
@@ -46,6 +48,15 @@ SR = 16_000
 VIDEO_FPS = 0.5
 VIDEO_MAX_FRAMES = 240  # ~8 min of footage fully captured at 0.5 fps
 MIN_CONTENT_CHARS = 50  # rag parity: files whose extracted text is shorter are cruft
+
+
+class ConverterError(RuntimeError):
+    """A converter failure with a stable per-file outcome code."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
 
 # rag-sources.yaml exclusions, mirrored verbatim (fleet corpus parity)
 EXCLUDE_PATTERNS = (
@@ -211,30 +222,94 @@ def maildir_child(dirpath: str) -> bool:
     return os.path.isdir(os.path.join(os.path.dirname(dirpath), "tmp"))
 
 
+def _converter_path(name: str) -> str:
+    """Return the declared wheel's executable, never an ambient PATH lookup."""
+    if name not in ("ffmpeg", "pandoc"):
+        raise ValueError(f"unknown converter: {name}")
+    try:
+        if name == "ffmpeg":
+            import imageio_ffmpeg
+            path = imageio_ffmpeg.get_ffmpeg_exe()
+            bundle_dir = os.path.join(
+                os.path.dirname(os.path.realpath(imageio_ffmpeg.__file__)), "binaries")
+            candidates = [path] if path else []
+        else:
+            import pypandoc
+            bundle_dir = os.path.join(
+                os.path.dirname(os.path.realpath(pypandoc.__file__)), "files")
+            bundled = os.path.join(bundle_dir, "pandoc")
+            candidates = [bundled]
+            if os.name == "nt":
+                candidates.append(bundled + ".exe")
+            # Do not even run system `pandoc --version` when the payload exists.
+            if not any(os.path.isfile(candidate) for candidate in candidates):
+                path = pypandoc.get_pandoc_path()
+                if path:
+                    candidates.append(path)
+                    if os.name == "nt" and not os.path.splitext(path)[1]:
+                        candidates.append(path + ".exe")
+        for candidate in candidates:
+            candidate = os.path.realpath(candidate)
+            try:
+                contained = os.path.commonpath([candidate, bundle_dir]) == bundle_dir
+            except ValueError:  # different Windows drives
+                contained = False
+            if contained and os.path.isfile(candidate):
+                return candidate
+        raise OSError("resolved converter is outside its bundled package")
+    except Exception as ex:
+        raise ConverterError(
+            "converter_unavailable", f"{name} bundled binary unavailable: {ex}") from ex
+
+
+def _run_converter(args, **kwargs):
+    """Keep exec failures distinct from malformed converter input/output."""
+    try:
+        return subprocess.run(args, **kwargs)
+    except OSError as ex:
+        raise ConverterError(
+            "converter_unavailable", f"could not execute {args[0]}: {ex}") from ex
+
+
 def doc_text(path: str) -> str:
-    """Extract plain text from a document file via pandoc/pdftotext.
+    """Extract plain text via bundled Pandoc or an isolated pypdf worker.
 
     Returns "" when the converter yields nothing (caller records `empty`).
-    Raises RuntimeError with the tool name when a converter is missing (caller
-    records the failure — never fatal to the walk).
+    Raises ConverterError with a stable outcome code on failure.
     """
-    import shutil
     e = ext_of(path)
     if e in DOC_PDF_EXT:
-        tool = shutil.which("pdftotext")
-        if not tool:
-            raise RuntimeError("pdftotext not installed — needed for pdf ingestion")
-        r = subprocess.run([tool, "-q", path, "-"], capture_output=True, text=True, timeout=120)
-        return r.stdout
-    if e in DOC_PANDOC_EXT:
-        tool = shutil.which("pandoc")
-        if not tool:
-            raise RuntimeError("pandoc not installed — needed for document ingestion")
-        r = subprocess.run([tool, path, "-t", "plain"], capture_output=True,
-                           text=True, timeout=120)
+        worker = os.path.join(os.path.dirname(__file__), "pdf_worker.py")
+        try:
+            r = _run_converter([sys.executable, worker, path],
+                               capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired as ex:
+            raise ConverterError("timeout", "pdf extraction exceeded 120s") from ex
+        if r.returncode == 2:
+            raise ConverterError(
+                "converter_unavailable", r.stderr.decode("utf-8", "replace").strip()[:200])
+        if r.returncode == 3 or r.returncode < 0:
+            raise ConverterError(
+                "read_error", r.stderr.decode("utf-8", "replace").strip()[:200]
+                or f"pdf worker terminated with status {r.returncode}")
         if r.returncode != 0:
-            raise RuntimeError(f"pandoc failed: {r.stderr.strip()[:200]}")
-        out = r.stdout
+            raise ConverterError(
+                "corrupt_format", r.stderr.decode("utf-8", "replace").strip()[:200])
+        try:
+            text = r.stdout.decode("utf-8")
+        except UnicodeDecodeError as ex:
+            raise ConverterError("corrupt_format", "pdf worker emitted invalid UTF-8") from ex
+        return text
+    if e in DOC_PANDOC_EXT:
+        r = _run_converter([_converter_path("pandoc"), path, "-t", "plain"],
+                           capture_output=True, timeout=120)
+        if r.returncode != 0:
+            detail = r.stderr.decode("utf-8", "replace").strip()[:200]
+            raise RuntimeError(f"pandoc failed: {detail}")
+        try:
+            out = r.stdout.decode("utf-8")
+        except UnicodeDecodeError as ex:
+            raise ConverterError("corrupt_format", "pandoc emitted invalid UTF-8") from ex
         if out.startswith("PK\x03\x04"):
             raise RuntimeError("pandoc emitted zip-binary (no reader for this format) — skipping")
         return out
@@ -342,14 +417,12 @@ def wav16_mono(path: str) -> np.ndarray:
                 data = None
         if data is not None and sr == SR and ch == 1:
             return data
-    import shutil
-    if not shutil.which("ffmpeg"):
-        raise RuntimeError("ffmpeg not installed — needed to decode audio")
+    ffmpeg = _converter_path("ffmpeg")
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False, dir=cache_dir()) as f:
         tmp = f.name
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR),
+        _run_converter(
+            [ffmpeg, "-y", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR),
              "-acodec", "pcm_s16le", tmp],
             check=True, capture_output=True, timeout=1200,
         )
@@ -405,19 +478,27 @@ def _video_frames(path: str, uri: str) -> tuple[list[dict], list[dict]]:
     fps filter re-stamps output frames, so frame i sits at t = i / VIDEO_FPS.
     Returns (rows, warnings) — warnings holds a frame_cap entry when the cap cut
     sampling short."""
-    import shutil
-    if not shutil.which("ffmpeg"):
-        raise RuntimeError("ffmpeg not installed — needed to decode video")
+    ffmpeg = _converter_path("ffmpeg")
     out = tempfile.mkdtemp(dir=cache_dir())
     period = 1.0 / VIDEO_FPS
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-i", path,
-             "-vf", f"fps={VIDEO_FPS:g},scale=512:-2",
+        # MJPEG is full-range: convert camera YUV explicitly, preserving colour.
+        _run_converter(
+            [ffmpeg, "-y", "-v", "error", "-i", path,
+             "-vf", f"fps={VIDEO_FPS:g},scale=512:-2:out_range=full,format=yuvj420p",
              "-frames:v", str(VIDEO_MAX_FRAMES),  # cap decode+disk, not just embedding
              os.path.join(out, "%05d.jpg")],
             check=True, capture_output=True, timeout=1200,
         )
+        if not os.listdir(out):
+            # A clip shorter than one sampling interval still has a useful first
+            # frame, even though no periodic sample is due.
+            _run_converter(
+                [ffmpeg, "-y", "-v", "error", "-i", path,
+                 "-vf", "scale=512:-2:out_range=full,format=yuvj420p",
+                 "-frames:v", "1", os.path.join(out, "%05d.jpg")],
+                check=True, capture_output=True, timeout=1200,
+            )
         base = os.path.basename(path)
         rows, warns = [], []
         for i, fn in enumerate(sorted(os.listdir(out))):  # %05d → chronological
@@ -535,6 +616,8 @@ def index_file(c, path: str, incremental: bool = True,
                 pass  # no/undecodable audio stream in the container — frames cover the file
                 # (embedder/model failures are RuntimeError/TimeoutExpired: they propagate
                 # so the whole file fails loudly and re-ingests after the infra heals)
+    except ConverterError as ex:
+        return 0, [{"uri": path, "code": ex.code, "detail": str(ex)[:200]}]
     except ImportError as ex:
         # Engine deps gone (no torch/torchvision, stale model cache): every file
         # fails identically, so it gets its own code — the nightly lane has to
@@ -585,6 +668,7 @@ def reap_missing(c, d: str) -> list[str]:
 def index_dir(c, d: str, incremental: bool = True) -> dict:
     """Walk d, index every supported file. Per-file errors collected, never fatal."""
     processed = skipped = added = unchanged = warned = 0
+    converter_unavailable = 0
     skip_entries: list[dict] = []
     for dirpath, dirnames, filenames in os.walk(d, followlinks=False):  # explicit: no symlink loops
         dirnames[:] = sorted(x for x in dirnames if not x.startswith("."))
@@ -597,6 +681,8 @@ def index_dir(c, d: str, incremental: bool = True) -> dict:
                 continue
             n, skip = index_file(c, p, incremental=incremental,
                                  ext="eml" if mchild else None)
+            converter_unavailable += sum(
+                entry.get("code") == "converter_unavailable" for entry in skip)
             if n == -1:
                 unchanged += 1
             else:
@@ -618,4 +704,5 @@ def index_dir(c, d: str, incremental: bool = True) -> dict:
             "unchanged": unchanged, "skipped_detail": skip_entries[:20],
             "skips_total": skipped + warned, "warnings": warned,
             "skips_truncated": skipped + warned > 20,
+            "converter_unavailable": converter_unavailable,
             "reaped": len(reaped), "reaped_uris": reaped[:20]}
