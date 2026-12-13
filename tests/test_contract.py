@@ -280,7 +280,7 @@ def main() -> int:
 
     launcher_path = os.path.join(REPO, "scripts", "mcp_launch.py")
     launcher = open(launcher_path).read()
-    needs = ("numpy", "onnxruntime", "transformers", "torch")
+    needs = ("numpy", "onnxruntime", "transformers", "torch", "imageio_ffmpeg", "pypandoc", "pypdf")
     check("launcher probes the whole engine stack",
           all(n in launcher.split("PROBE = ")[1].split("\n")[0] for n in needs), "probe incomplete")
     spec = importlib.util.spec_from_file_location("mcp_launch", launcher_path)

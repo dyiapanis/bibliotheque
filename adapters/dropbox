@@ -5,7 +5,8 @@ desktop client's local folder (or any local mirror).
 Env: DROPBOX_DIR (default: "~/Dropbox"). Item shape: {"uri", "path"} — the
 indexer decodes/embeds real files itself, so this adapter deliberately does not
 carry its own extension list: `ing.index_file` knows which formats it can read
-(pdf/epub/docx via pandoc, pdf via pdftotext, images, audio) and returns an
+(pdf/epub/docx and other formats through the declared document extractors,
+images, audio) and returns an
 `unsupported_ext` skip for the rest. Duplicating that list here is how Dropbox
 PDFs would go missing without a word.
 """

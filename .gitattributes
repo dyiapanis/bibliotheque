@@ -1,0 +1,2 @@
+# PDF fixtures are opaque binary artifacts, including ASCII85-only files.
+tests/fixtures/pdf/fixtures/*.pdf binary

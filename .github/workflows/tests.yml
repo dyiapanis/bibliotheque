@@ -4,6 +4,7 @@ name: tests
 on:
   push:
     branches: [main, dev]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -14,10 +15,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: System deps (ffmpeg audio decode, pandoc doc lane)
-        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg pandoc
       - name: Install deps
         run: pip install -r requirements.txt
+      - name: Build and install the wheel
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python -m pip install --no-deps --force-reinstall dist/bibliotheque-*.whl
+      - name: Installed wheel multimodal smoke (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          PATH=/nonexistent "$PY" -I tests/installed_wheel_smoke.py
       - name: Model cache
         uses: actions/cache@v4
         with:
@@ -38,16 +47,22 @@ jobs:
           PY
       - name: Deref units (no model)
         run: python tests/test_engine_deref.py
-      - name: Ingest units (incl. OOM-regression caps)
-        run: python tests/test_ingest_units.py
-      - name: Parity slices
-        run: python tests/test_parity_slices.py
       - name: Snapshot pin units (offline)
         run: python tests/test_snapshot_pin.py
       - name: Materialize race (two processes)
         run: python tests/test_materialize_race.py
       - name: Stale rows on re-ingest
         run: python tests/test_stale_rows.py
+      - name: Ingest units (incl. converter failure regressions)
+        run: python tests/test_ingest_units.py
+      - name: Multimodal gates (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          export PATH=/nonexistent
+          "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_pdf_gate.py
+          "$PY" tests/test_video_lane.py
       - name: Golden parity (engine vs pinned goldens)
         run: python tests/bench_engine.py
       - name: Notion adapter units (offline, no token)
@@ -80,9 +95,8 @@ jobs:
         run: python tests/test_http_protocol.py
 
   windows:
-    # Portability lane: the model-free suites plus the real engine — the q4
-    # towers are cached and the e2e smoke runs. No ffmpeg/pandoc, so the audio
-    # and document lanes stay on Linux where those are installed.
+    # Full multimodal portability lane: all converter binaries come from the
+    # declared Python dependencies; no OS package-manager installation.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +105,16 @@ jobs:
           python-version: "3.12"
       - name: Install deps (does the declared set resolve on Windows?)
         run: pip install -r requirements.txt
+      - name: Build and install the wheel
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python -m pip install --no-deps --force-reinstall dist/bibliotheque-*.whl
+      - name: Installed wheel multimodal smoke (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          PATH=/nonexistent "$PY" -I tests/installed_wheel_smoke.py
       - name: Model cache
         uses: actions/cache@v4
         with:
@@ -110,6 +134,16 @@ jobs:
         run: python tests/test_materialize_race.py
       - name: Stale rows on re-ingest
         run: python tests/test_stale_rows.py
+      - name: Ingest units (incl. converter failure regressions)
+        run: python tests/test_ingest_units.py
+      - name: Multimodal gates (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          export PATH=/nonexistent
+          "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_pdf_gate.py
+          "$PY" tests/test_video_lane.py
       - name: Contract suite (paths, adapters, store, tool contract)
         run: python tests/test_contract.py
       - name: Config root resolution
@@ -139,17 +173,28 @@ jobs:
 
   macos:
     # Apple Silicon only: onnxruntime 1.29 and torch 2.15 publish no x86_64
-    # macOS wheels, and the arm64 ones declare macosx_14_0. No brew installs —
-    # the smoke is md+png, so ffmpeg/pandoc/poppler are not needed to prove the
-    # engine runs here. Doc/audio lanes stay Linux-parity.
+    # macOS wheels, and the arm64 ones declare macosx_14_0. The complete
+    # multimodal suite runs here using only the declared Python dependencies.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Verify Apple Silicon architecture
+        run: test "$(uname -m)" = "arm64"
       - name: Install deps (does the declared set resolve on Apple Silicon?)
         run: pip install -r requirements.txt
+      - name: Build and install the wheel
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python -m pip install --no-deps --force-reinstall dist/bibliotheque-*.whl
+      - name: Installed wheel multimodal smoke (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          PATH=/nonexistent "$PY" -I tests/installed_wheel_smoke.py
       - name: Model cache
         uses: actions/cache@v4
         with:
@@ -175,6 +220,16 @@ jobs:
         run: python tests/test_materialize_race.py
       - name: Stale rows on re-ingest
         run: python tests/test_stale_rows.py
+      - name: Ingest units (incl. converter failure regressions)
+        run: python tests/test_ingest_units.py
+      - name: Multimodal gates (no system PATH)
+        shell: bash
+        run: |
+          PY=$(command -v python)
+          export PATH=/nonexistent
+          "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_pdf_gate.py
+          "$PY" tests/test_video_lane.py
       - name: Contract suite (paths, adapters, store, tool contract)
         run: python tests/test_contract.py
       - name: Config root resolution
