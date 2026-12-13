@@ -1,0 +1,251 @@
+{
+  "generator": "generator.py",
+  "determinism": "reportlab Canvas(invariant=1) + seeded noise + fixed constants; no timestamps",
+  "fixtures": [
+    {
+      "id": "text-basic",
+      "kind": "normal",
+      "file": "text-basic.pdf",
+      "sha256": "8e1d0b4acd2a38ea4c44cab444619d52d8b43a901411946817440e3ee5108087",
+      "expected": [
+        "The quick brown fox jumps over the lazy dog.",
+        "Bibliotheque PDF extraction gate fixture ALPHA.",
+        "Second paragraph BRAVO: order must be preserved."
+      ],
+      "notes": ""
+    },
+    {
+      "id": "text-multipage-order",
+      "kind": "normal",
+      "file": "text-multipage-order.pdf",
+      "sha256": "523a5c3452001986ba0f5eb58ee1cc5c5bb2782aa69f593dcf08977d53e42a97",
+      "expected": [
+        "PAGE 1 heading marker ALPHA",
+        "PAGE 2 heading marker BRAVO",
+        "PAGE 3 heading marker CHARLIE"
+      ],
+      "notes": "cross-page order: pages must come back in index order"
+    },
+    {
+      "id": "text-multicolumn",
+      "kind": "normal",
+      "file": "text-multicolumn.pdf",
+      "sha256": "55db83292b1bfd29fa4c21a708c3fa0082d1fb9f795ddcfb84992e03c31d85cd",
+      "expected": [
+        "LEFT COLUMN SENTENCE ONE ABOUT READING",
+        "ORDER CONTINUES HERE IN COLUMN ONE",
+        "LEFT COLUMN ENDS AFTER THIS LINE",
+        "RIGHT COLUMN SENTENCE ONE FOLLOWS",
+        "AFTER LEFT COMPLETES FULLY"
+      ],
+      "notes": "stream is column-major; reading order must finish the left column before the right"
+    },
+    {
+      "id": "font-variants",
+      "kind": "normal",
+      "file": "font-variants.pdf",
+      "sha256": "3cac7976cd6f4629f0f3a3f5779b22b6194ce8de7a603120d17d73f8fdd1032a",
+      "expected": [
+        "HELVETICA-ALPHA plain face",
+        "HELVETICA-BRAVO bold face",
+        "COURIER-CHARLIE monospace",
+        "TIMES-DELTA serif face",
+        "OBLIQUE-ECHO italic face"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "font-inline-mixed",
+      "kind": "normal",
+      "file": "font-inline-mixed.pdf",
+      "sha256": "b0a9572a001a4290e045fffba68b43d264b420a8fee67a68025418e24d8d3184",
+      "expected": [
+        "Alpha",
+        "Bravo",
+        "Charlie",
+        "Delta-End."
+      ],
+      "notes": "four font runs on one baseline"
+    },
+    {
+      "id": "encoding-latin1",
+      "kind": "normal",
+      "file": "encoding-latin1.pdf",
+      "sha256": "200ba64c09fdb1bb544b629a08dfbfdd08b19e04115237724a849871b0181004",
+      "expected": [
+        "French: café naïve résumé élite",
+        "German: Müller straße Größe",
+        "Nordic: Øystein Ångström",
+        "Currency: £50 €75 ¥90",
+        "Spanish: ¿Qué pasa? ¡Olé! señor niño"
+      ],
+      "notes": "WinAnsi-encoded accented chars, currency symbols, inverted punctuation"
+    },
+    {
+      "id": "encoding-unicode-ttf",
+      "kind": "normal",
+      "file": "encoding-unicode-ttf.pdf",
+      "sha256": "1f05151f6eccba728c827f46bc31be7e7cd0c744b63cc9be26c8a55282952d43",
+      "expected": [
+        "Russian: Привет, мир!",
+        "Greek: Γειά σου, κόσμε!",
+        "Mixed: café + Привет + Γειά"
+      ],
+      "notes": "embedded DejaVuSans subset with ToUnicode CMap (Cyrillic, Greek)"
+    },
+    {
+      "id": "numbers-dates",
+      "kind": "normal",
+      "file": "numbers-dates.pdf",
+      "sha256": "4e4aaa1a8a6d2a9e192b32a513c0a233386d1f3f0902cb887b7cc07e1352096b",
+      "expected": [
+        "Invoice #2026-0007",
+        "Date: 2026-12-12",
+        "Total: AUD 1,234.56",
+        "Quantity: 42 units"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "symbols-punctuation",
+      "kind": "normal",
+      "file": "symbols-punctuation.pdf",
+      "sha256": "da16f376b6cc0b41b2988e7cf0934e6d5674177fa63a51d6895e6de9d462deaa",
+      "expected": [
+        "Ampersand and brackets: R&D <tag> {set}",
+        "Quotes: \"double\" 'single'",
+        "Percent: 50% and 75%",
+        "Carets and pipes: ^ ~ | backslash-\\"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "form-textfield",
+      "kind": "normal",
+      "file": "form-textfield.pdf",
+      "sha256": "47aa051389a42f93fcea09d429c1e2fa5d104da6dfcb2a98c450283bdbd6b2b7",
+      "expected": [
+        "Shipping label form:",
+        "Receiver label:"
+      ],
+      "notes": "acroform textfield, value 'Ada Lovelace'; gate asserts static text; field-value extraction is an informational metric in report.json"
+    },
+    {
+      "id": "form-checkbox",
+      "kind": "normal",
+      "file": "form-checkbox.pdf",
+      "sha256": "4ef87364f1e8a0ed9fc168a056c25f420de15bc91405f2cd62c4b571fec8442c",
+      "expected": [
+        "Preferences form:"
+      ],
+      "notes": "checkboxes: newsletter=checked, sms=unchecked"
+    },
+    {
+      "id": "form-mixed",
+      "kind": "normal",
+      "file": "form-mixed.pdf",
+      "sha256": "fd12094ab27a37737bd6a0c001c6aff06ea363dcae423550721fc327fcd197e1",
+      "expected": [
+        "Employee review form:",
+        "Fields: name, remote, band"
+      ],
+      "notes": "textfield + checkbox + radio field"
+    },
+    {
+      "id": "list-bullets",
+      "kind": "normal",
+      "file": "list-bullets.pdf",
+      "sha256": "3573957f70cc981e16b4bf60cce988aaa49de0f550cb8b3eaaa11d69ce88f013",
+      "expected": [
+        "- First item alpha",
+        "- Second item bravo",
+        "Sub item bravo-one",
+        "- Third item charlie"
+      ],
+      "notes": "ASCII bullets: reportlab encodes U+2022 in standard fonts as byte 0x7F (nonstandard WinAnsi), which is not decodable ground truth"
+    },
+    {
+      "id": "table-rows",
+      "kind": "normal",
+      "file": "table-rows.pdf",
+      "sha256": "c72645b3d0f1e58e4d5131e96f609d2c344a652d943e26a4d7e652a813c65d26",
+      "expected": [
+        "SKU QTY PRICE",
+        "ABC-1 3 9.99",
+        "DEF-2 1 15.00",
+        "GHI-3 7 129.50"
+      ],
+      "notes": "fixed-width rows drawn as single strings; whitespace collapses in normalization"
+    },
+    {
+      "id": "long-text",
+      "kind": "normal",
+      "file": "long-text.pdf",
+      "sha256": "a6c8b4f0db7b896a5b4c04dee00fa5142cac5ca78c989337344c6cf31b39b62c",
+      "expected": [
+        "SENT-01 alpha introduces the fixture with plain words.",
+        "SENT-02 bravo adds arithmetic like 12 + 30 = 42.",
+        "SENT-03 charlie mentions accents: café, naïve.",
+        "SENT-04 delta quotes \"the gate\" in double quotes.",
+        "SENT-05 echo closes the paragraph for order checks."
+      ],
+      "notes": ""
+    },
+    {
+      "id": "kitchen-sink",
+      "kind": "normal",
+      "file": "kitchen-sink.pdf",
+      "sha256": "ab9d3626e7f0d3024805350af6d87f6127fbf265602e84a5e659e20a14aaee68",
+      "expected": [
+        "Kitchen sink fixture page one:",
+        "HELVETICA-BRAVO in bold",
+        "COURIER-CHARLIE mono",
+        "Accents: é è ê ñ ü ö ß",
+        "Symbols: 50% & £40 €12",
+        "- bullet delta",
+        "Table-ish: X=1 Y=2 Z=3"
+      ],
+      "notes": "mixed fonts, accents, symbols and bullets over two pages"
+    },
+    {
+      "id": "scanned-image-simple",
+      "kind": "scanned",
+      "file": "scanned-image-simple.pdf",
+      "sha256": "8bdbac93abf79ea8edfaaffde66fa5d0c3a03262f6d3e7bbaa3f04836e4a6386",
+      "expected": [],
+      "notes": "raster-only page; extraction must return empty text"
+    },
+    {
+      "id": "scanned-image-multipage",
+      "kind": "scanned",
+      "file": "scanned-image-multipage.pdf",
+      "sha256": "2a5fb3e1bcd7a356090af9f07287407c99649312e6333597eca451d5b79d4f87",
+      "expected": [],
+      "notes": "two raster-only pages; extraction must return empty text"
+    },
+    {
+      "id": "corrupt-truncated",
+      "kind": "corrupt",
+      "file": "corrupt-truncated.pdf",
+      "sha256": "e4b04124910cbb6fd2af5efabf7037c9864ff295acda27241d18b80c115a0e97",
+      "expected": [],
+      "notes": "first 30% of text-basic.pdf; no xref, no trailer, no EOF"
+    },
+    {
+      "id": "corrupt-garbage",
+      "kind": "corrupt",
+      "file": "corrupt-garbage.pdf",
+      "sha256": "f414faae8f976b0d633b6362c30061f806d1eebe8d678f3bf7a96f5109bf203e",
+      "expected": [],
+      "notes": "text-basic.pdf with 64 noise bytes mid-file and the xref/trailer/EOF region overwritten with seeded noise"
+    },
+    {
+      "id": "corrupt-empty",
+      "kind": "corrupt",
+      "file": "corrupt-empty.pdf",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected": [],
+      "notes": "zero-byte file"
+    }
+  ]
+}
