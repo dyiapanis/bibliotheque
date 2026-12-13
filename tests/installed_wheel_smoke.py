@@ -19,7 +19,7 @@ from bibliotheque.core import ingest
 REPO = Path(__file__).resolve().parents[1]
 installed = Path(ingest.__file__).resolve()
 assert not installed.is_relative_to(REPO), installed
-assert importlib.metadata.version("pypandoc-binary") == "1.16.2"
+assert importlib.metadata.version("firecrawl-anydoc").startswith("0.2.")
 assert all(shutil.which(tool) is None for tool in ("ffmpeg", "pandoc", "pdftotext"))
 
 pdf = REPO / "tests" / "fixtures" / "pdf" / "fixtures" / "text-basic.pdf"
@@ -29,6 +29,13 @@ assert not any(char in text for char in ("\ufffd", "\ufffe", "\uffff"))
 
 with tempfile.TemporaryDirectory(prefix="bibliotheque-wheel-smoke-") as tmp:
     root = Path(tmp)
+    docx = root / "ledger.docx"
+    docx.write_bytes((REPO / "tests" / "fixtures" / "documents" / "files" / "ledger.docx").read_bytes())
+    assert not docx.is_relative_to(REPO)
+    document = ingest.doc_text(str(docx))
+    assert "quarterly reconciliation is due Friday" in document
+    assert "Résumé — naïve" in document and "Γειά" in document
+
     rst = root / "unicode.rst"
     rst.write_text("Résumé — naïve\n\nΓειά\n", encoding="utf-8")
     rendered = ingest.doc_text(str(rst))
@@ -61,7 +68,8 @@ with tempfile.TemporaryDirectory(prefix="bibliotheque-wheel-smoke-") as tmp:
 print(json.dumps({
     "package": str(installed.parent.parent),
     "bibliotheque": importlib.metadata.version("bibliotheque"),
-    "pypandoc-binary": importlib.metadata.version("pypandoc-binary"),
+    "firecrawl-anydoc": importlib.metadata.version("firecrawl-anydoc"),
+    "docx_chars": len(document),
     "pdf_chars": len(text),
     "audio_samples": len(samples),
     "video_frames": len(frames),

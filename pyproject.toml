@@ -26,7 +26,7 @@ dependencies = [
   "torchvision>=0.17,<1",
   "huggingface_hub>=0.26,<3",
   "imageio-ffmpeg==0.8.2",
-  "pypandoc-binary==1.16.2",
+  "firecrawl-anydoc>=0.2.4,<0.3",
   "pypdf==7.3.1",
 ]
 
