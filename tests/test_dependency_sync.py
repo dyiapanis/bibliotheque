@@ -123,6 +123,9 @@ def main() -> int:
         f"anydoc range {reference.get('firecrawl-anydoc')!r} is not the bounded one")
     assert "pypandoc-binary" not in reference, "Pandoc must stay removed"
     print("PASS anydoc range is bounded and Pandoc is gone")
+    assert reference.get("pypdf") == ">=6.21.4,<8", (
+        "pypdf must admit Hermes documents 6.21.4 and the tested 7.x line")
+    print("PASS pypdf range admits Hermes 6.21.4 and tested 7.3.1")
     print(f"{len(reference)} dependencies in sync across 3 files")
     return 0
 
