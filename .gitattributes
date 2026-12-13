@@ -1,2 +1,5 @@
 # PDF fixtures are opaque binary artifacts, including ASCII85-only files.
 tests/fixtures/pdf/fixtures/*.pdf binary
+
+# Generated document fixtures are byte-addressed by manifest SHA-256.
+tests/fixtures/documents/** -text
