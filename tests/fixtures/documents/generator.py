@@ -268,7 +268,7 @@ def build(root: str | Path) -> dict:
         "fixtures": fixtures,
     }
     (root / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return manifest
 
 
