@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "generator": "generator.py",
+  "decoding": "HTML/RST use UTF-8 with BOM support and replacement on invalid bytes",
+  "fixtures": [
+    {
+      "path": "files/ledger.docx",
+      "sha256": "96e29d44e83cf38c3e9fbfde61d810f1ac3ea5c6c8199e42d1fe7bfa188e237f",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [],
+      "retrieval_query": "quarterly reconciliation",
+      "index": true,
+      "min_chunks": 1
+    },
+    {
+      "path": "files/ledger.odt",
+      "sha256": "2f220f9ad6e98c50422c5ee434082ee72ad02b7355fa61689d2f1fd50e2f1c2e",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [],
+      "retrieval_query": "quarterly reconciliation",
+      "index": true,
+      "min_chunks": 1
+    },
+    {
+      "path": "files/ledger.epub",
+      "sha256": "65e14a3cc95410ed068198bd36fda657c574e19ef2e711762e7aae61a5537ddd",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [],
+      "retrieval_query": "quarterly reconciliation",
+      "index": true,
+      "min_chunks": 1
+    },
+    {
+      "path": "files/ledger.csv",
+      "sha256": "35205ec9d52f05bddde0cd52d13a6c2e7a1e439db800a977f057ec52df053f81",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [],
+      "retrieval_query": "quarterly reconciliation",
+      "index": true,
+      "min_chunks": 1
+    },
+    {
+      "path": "files/ledger.rtf",
+      "sha256": "7cdd2e4ea003857797cc006729e04816e3bf6cf03a644edbdb96770712e46eb8",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [],
+      "retrieval_query": "quarterly reconciliation",
+      "index": true,
+      "min_chunks": 1
+    },
+    {
+      "path": "files/layout.html",
+      "sha256": "b85d10a6c4a9f75dd32e5771fbebe608cf0fc498bd35fa84864c8808803d8d03",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell",
+        "Trailing text must stay separate.",
+        "Definition term",
+        "Definition detail"
+      ],
+      "excluded": [
+        "hidden script token",
+        "hidden style token"
+      ],
+      "retrieval_query": "token23",
+      "index": true,
+      "min_chunks": 2
+    },
+    {
+      "path": "files/layout.htm",
+      "sha256": "b85d10a6c4a9f75dd32e5771fbebe608cf0fc498bd35fa84864c8808803d8d03",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "Résumé — naïve",
+        "Alpha cell",
+        "Beta cell",
+        "Trailing text must stay separate.",
+        "Definition term",
+        "Definition detail"
+      ],
+      "excluded": [
+        "hidden script token",
+        "hidden style token"
+      ],
+      "retrieval_query": "token23",
+      "index": true,
+      "min_chunks": 2
+    },
+    {
+      "path": "files/markup.rst",
+      "sha256": "00302a2522854e9595552a9ef66bcee964b66971d7b9c7db870955e9cd3e1325",
+      "outcome": "ok",
+      "required_in_order": [
+        "Quarterly Ledger",
+        "quarterly reconciliation is due Friday",
+        "*emphasised milestone*",
+        "https://example.com/quarterly",
+        "Note body stays searchable",
+        "code_token_stays_searchable()",
+        "Same-line directive body stays searchable",
+        "Footnote body stays searchable",
+        "https://example.com/target",
+        "Alpha cell",
+        "Beta cell"
+      ],
+      "excluded": [
+        "hidden comment marker",
+        "hidden comment continuation token",
+        ".. note::",
+        ".. code-block::",
+        ".. warning::"
+      ],
+      "retrieval_query": "token23",
+      "index": true,
+      "min_chunks": 2
+    },
+    {
+      "path": "files/legacy.html",
+      "sha256": "908303bb316537c363699e6412dedfe5bfda174d21cbde544af6d4052eef9620",
+      "outcome": "ok",
+      "required_in_order": [
+        "Legacy caf",
+        "ordinary paragraph remains searchable"
+      ],
+      "excluded": [],
+      "retrieval_query": "ordinary paragraph remains searchable"
+    },
+    {
+      "path": "files/raw-unicode.rtf",
+      "sha256": "8b664cb50a633e8d8fdf927113fe7471c751ace0f180b5fac9ca186d3ac5593b",
+      "outcome": "known_limitation",
+      "limitation": "mojibake",
+      "required_in_order": [
+        "Raw CafÃ©",
+        "Γειά"
+      ],
+      "excluded": [
+        "Raw Café"
+      ]
+    },
+    {
+      "path": "files/bom.rtf",
+      "sha256": "efdd41240bc5c92294047cb99d91b417fdb0050240a0deababe3d2b9331b04e5",
+      "outcome": "corrupt",
+      "limitation": "leading BOM rejected"
+    },
+    {
+      "path": "files/leading-whitespace.rtf",
+      "sha256": "f3d0b361107721433ef2681bc53dc081497bf9dee4e88749cf11021fb82385df",
+      "outcome": "corrupt",
+      "limitation": "leading whitespace rejected"
+    },
+    {
+      "path": "files/corrupt.docx",
+      "sha256": "35fb852acae1570afb18201ac9456b9b8fca7b9d671191f8c1fbc1a8b4bf33ea",
+      "outcome": "corrupt",
+      "atomic": true
+    },
+    {
+      "path": "files/empty.html",
+      "sha256": "0e8daa28614ca13b9bb76cbab6287881b16bed594a57ab422b9c70f37e5f0977",
+      "outcome": "empty",
+      "atomic": true
+    }
+  ]
+}

@@ -3,7 +3,6 @@
 Run: python3 tests/test_parity_slices.py  (uses scratch corpus + real EG2 engine)
 """
 import os
-import subprocess
 import shutil
 import sys
 try:  # pre-bind venv copies before engine prepends ~/pylibs2 (fleet env only)
@@ -29,11 +28,9 @@ def setup_corpus():
     # (1) label-miss case: name is a producer label, content unrelated
     with open(f"{TMP_ROOT}/docs/video_hd_20261010_c6_12s.wav.txt", "w") as f:
         f.write("Completely unrelated filler content about the weather in spring.\n\n" * 6)
-    # (2) a docx via pandoc round-trip (bridge target)
-    md = f"{TMP_ROOT}/docs/source.md"
-    with open(md, "w") as f:
-        f.write("# Ledger notes\n\nThe quarterly reconciliation is due Friday.\n\nSecond paragraph for chunking.")
-    subprocess.run([ingest._converter_path("pandoc"), md, "-o", f"{TMP_ROOT}/docs/ledger.docx"], check=True)
+    # (2) deterministic labelled DOCX fixture (bridge target)
+    fixture = os.path.join(ROOT, "tests", "fixtures", "documents", "files", "ledger.docx")
+    shutil.copyfile(fixture, f"{TMP_ROOT}/docs/ledger.docx")
     # (3) plain text w/ exact keyword
     with open(f"{TMP_ROOT}/docs/zebra.md", "w") as f:
         f.write("The zebra escaped through the northern gate at dawn.")

@@ -119,6 +119,10 @@ def main() -> int:
     assert reference["pillow"].endswith("<14"), (
         f"pillow pin {reference['pillow']!r} excludes the installed 13.x line")
     print(f"PASS pillow pin {reference['pillow']} admits 13.x")
+    assert reference.get("firecrawl-anydoc") == ">=0.2.4,<0.3", (
+        f"anydoc range {reference.get('firecrawl-anydoc')!r} is not the bounded one")
+    assert "pypandoc-binary" not in reference, "Pandoc must stay removed"
+    print("PASS anydoc range is bounded and Pandoc is gone")
     print(f"{len(reference)} dependencies in sync across 3 files")
     return 0
 

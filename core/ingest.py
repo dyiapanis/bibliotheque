@@ -34,9 +34,12 @@ VIDEO_EXT = {"mp4", "mov", "mkv", "webm", "avi", "m4v"}
 EMAIL_MSG_EXT = {"eml"}
 EMAIL_MBOX_EXT = {"mbox", "mbx"}
 # Document formats through declared Python dependencies (fleet doc-RAG parity):
-#   bundled Pandoc: docx odt epub rst html csv rtf
+#   anydoc worker (core/anydoc_worker.py): docx odt epub csv rtf
+#   stdlib text lanes (doc_text → _doc_text_lane): html htm / rst
 #   isolated pypdf worker: pdf
-DOC_PANDOC_EXT = {"docx", "odt", "epub", "rst", "html", "htm", "csv", "rtf"}
+DOC_ANYDOC_EXT = {"docx", "odt", "epub", "csv", "rtf"}
+DOC_HTML_EXT = {"html", "htm"}
+DOC_RST_EXT = {"rst"}
 DOC_PDF_EXT = {"pdf"}
 
 CHUNK_CHARS = 1500
@@ -95,8 +98,8 @@ def ext_of(path: str) -> str:
 
 def kind_of(path: str) -> str | None:
     e = ext_of(path)
-    if e in TEXT_EXT or e in SUBS_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT \
-            or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
+    if e in TEXT_EXT or e in SUBS_EXT or e in DOC_ANYDOC_EXT or e in DOC_HTML_EXT \
+            or e in DOC_RST_EXT or e in DOC_PDF_EXT or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
         return "text"
     if e in IMAGE_EXT:
         return "image"
@@ -111,27 +114,125 @@ def kind_of(path: str) -> str | None:
 MAX_EMAIL_TITLE = 200
 _MAILDIR_SKIP_TAGS = ("script", "style", "head")
 _MAILDIR_BLOCK_TAGS = ("div", "br", "p", "li", "tr", "table", "h1", "h2", "h3", "h4")
+# Document profile (.html/.htm files). Only script/style are skipped: title and
+# other head text must survive even when the optional </head> tag is omitted.
+_DOCUMENT_HTML_SKIP_TAGS = ("script", "style")
+_DOCUMENT_HTML_BLOCK_TAGS = (
+    "address", "article", "aside", "blockquote", "body", "br", "caption",
+    "details", "dialog", "div", "dl", "fieldset", "figcaption", "figure",
+    "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
+    "hgroup", "hr", "legend", "li", "main", "nav", "ol", "p", "pre",
+    "section", "summary", "table", "tbody", "tfoot", "thead", "title", "tr", "ul",
+)
+_DOCUMENT_HTML_SPACE_TAGS = ("td", "th", "dt", "dd")
 
 
 class _HTMLStrip(HTMLParser):
-    def __init__(self):
+    """Small HTML text parser with byte-compatible mail defaults.
+
+    Document callers may supply skip/block tuples, blank-line block separators,
+    closing-tag separators, and cell/definition tags that need only spaces.
+    """
+
+    def __init__(self, *, skip_tags=_MAILDIR_SKIP_TAGS,
+                 block_tags=_MAILDIR_BLOCK_TAGS, block_separator="\n",
+                 close_blocks=False, space_tags=()):
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self._skip = 0
+        self.skip_tags = skip_tags
+        self.block_tags = block_tags
+        self.block_separator = block_separator
+        self.close_blocks = close_blocks
+        self.space_tags = space_tags
 
     def handle_starttag(self, tag, attrs):
-        if tag in _MAILDIR_SKIP_TAGS:
+        if tag in self.skip_tags:
             self._skip += 1
-        elif tag in _MAILDIR_BLOCK_TAGS:
-            self.out.append("\n")
+        elif tag in self.block_tags:
+            self.out.append(self.block_separator)
+        elif tag in self.space_tags:
+            self.out.append(" ")
 
     def handle_endtag(self, tag):
-        if tag in _MAILDIR_SKIP_TAGS and self._skip:
-            self._skip -= 1
+        if tag in self.skip_tags:
+            if self._skip:
+                self._skip -= 1
+        elif tag in self.block_tags and self.close_blocks:
+            self.out.append(self.block_separator)
+        elif tag in self.space_tags:
+            self.out.append(" ")
 
     def handle_data(self, data):
         if not self._skip:
             self.out.append(data)
+
+
+def _doc_ws(text: str) -> str:
+    """Collapse source whitespace while retaining paragraph boundaries."""
+    return re.sub(
+        r"\s+", lambda m: "\n\n" if m.group().count("\n") >= 2 else " ", text
+    ).strip()
+
+
+def _html_text(s: str) -> str:
+    """Extract HTML without glue at paragraphs, cells, or closed blocks."""
+    p = _HTMLStrip(
+        skip_tags=_DOCUMENT_HTML_SKIP_TAGS,
+        block_tags=_DOCUMENT_HTML_BLOCK_TAGS,
+        block_separator="\n\n",
+        close_blocks=True,
+        space_tags=_DOCUMENT_HTML_SPACE_TAGS,
+    )
+    p.feed(s)
+    p.close()
+    return _doc_ws("".join(p.out))
+
+
+_RST_ADORNMENT = re.compile(r"^([-=~^\"'`_+*#:.])\1+$")
+_RST_DIRECTIVE = re.compile(
+    r"\.\.\s+(?:\|[^|\n]+\|\s+)?[A-Za-z][A-Za-z0-9_+-]*::(?:\s+(.*))?$"
+)
+_RST_TARGET = re.compile(r"\.\.\s+_[^:]+:\s*\S+")
+_RST_FOOTNOTE = re.compile(r"\.\.\s+\[[^]\n]+\]\s+(\S.*)$")
+
+
+def _rst_text(s: str) -> str:
+    """Keep RST prose and inline markup; drop comments and directive markers.
+
+    Same-line and indented directive bodies (including notes and code), plus
+    footnote/citation text, stay searchable. Explicit hyperlink targets stay
+    as well; other explicit-markup forms remain a lightweight-parser shortcut.
+    """
+    out: list[str] = []
+    comment = -1  # indentation of the comment marker being skipped; -1 = none
+    for line in s.splitlines():
+        t = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if comment >= 0:
+            if not t:
+                out.append("")
+                continue
+            if indent > comment:
+                continue
+            comment = -1
+        if t == ".." or t.startswith(".. "):
+            directive = _RST_DIRECTIVE.match(t)
+            if directive:
+                if directive.group(1):
+                    out.append(directive.group(1))
+                continue
+            if _RST_TARGET.match(t):
+                out.append(line)
+                continue
+            footnote = _RST_FOOTNOTE.match(t)
+            if footnote:
+                out.append(footnote.group(1))
+                continue
+            comment = indent
+            continue
+        out.append("" if _RST_ADORNMENT.match(t) else line)
+    return _doc_ws("\n".join(out))
 
 
 def _email_hdr(msg, name: str) -> str:
@@ -223,31 +324,15 @@ def maildir_child(dirpath: str) -> bool:
 
 
 def _converter_path(name: str) -> str:
-    """Return the declared wheel's executable, never an ambient PATH lookup."""
-    if name not in ("ffmpeg", "pandoc"):
+    """Return FFmpeg from its declared wheel, never an ambient PATH lookup."""
+    if name != "ffmpeg":
         raise ValueError(f"unknown converter: {name}")
     try:
-        if name == "ffmpeg":
-            import imageio_ffmpeg
-            path = imageio_ffmpeg.get_ffmpeg_exe()
-            bundle_dir = os.path.join(
-                os.path.dirname(os.path.realpath(imageio_ffmpeg.__file__)), "binaries")
-            candidates = [path] if path else []
-        else:
-            import pypandoc
-            bundle_dir = os.path.join(
-                os.path.dirname(os.path.realpath(pypandoc.__file__)), "files")
-            bundled = os.path.join(bundle_dir, "pandoc")
-            candidates = [bundled]
-            if os.name == "nt":
-                candidates.append(bundled + ".exe")
-            # Do not even run system `pandoc --version` when the payload exists.
-            if not any(os.path.isfile(candidate) for candidate in candidates):
-                path = pypandoc.get_pandoc_path()
-                if path:
-                    candidates.append(path)
-                    if os.name == "nt" and not os.path.splitext(path)[1]:
-                        candidates.append(path + ".exe")
+        import imageio_ffmpeg
+        path = imageio_ffmpeg.get_ffmpeg_exe()
+        bundle_dir = os.path.join(
+            os.path.dirname(os.path.realpath(imageio_ffmpeg.__file__)), "binaries")
+        candidates = [path] if path else []
         for candidate in candidates:
             candidate = os.path.realpath(candidate)
             try:
@@ -259,7 +344,7 @@ def _converter_path(name: str) -> str:
         raise OSError("resolved converter is outside its bundled package")
     except Exception as ex:
         raise ConverterError(
-            "converter_unavailable", f"{name} bundled binary unavailable: {ex}") from ex
+            "converter_unavailable", f"ffmpeg bundled binary unavailable: {ex}") from ex
 
 
 def _run_converter(args, **kwargs):
@@ -271,10 +356,48 @@ def _run_converter(args, **kwargs):
             "converter_unavailable", f"could not execute {args[0]}: {ex}") from ex
 
 
-def doc_text(path: str) -> str:
-    """Extract plain text via bundled Pandoc or an isolated pypdf worker.
+def _doc_text_lane(path: str) -> str:
+    """Decode HTML/RST as UTF-8 (BOM tolerated), replacing invalid bytes."""
+    try:
+        with open(path, "rb") as fh:
+            source = fh.read().decode("utf-8-sig", errors="replace")
+    except OSError as ex:
+        raise ConverterError("read_error", f"could not read {path}: {ex}") from ex
+    return _html_text(source) if ext_of(path) in DOC_HTML_EXT else _rst_text(source)
 
-    Returns "" when the converter yields nothing (caller records `empty`).
+
+def _anydoc_text(path: str) -> str:
+    """Run anydoc out of process so conversion failures stay per-file."""
+    worker = os.path.join(os.path.dirname(__file__), "anydoc_worker.py")
+    try:
+        r = subprocess.run([sys.executable, worker, path],
+                           capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired as ex:
+        raise ConverterError("timeout", "anydoc extraction exceeded 120s") from ex
+    except OSError as ex:
+        raise ConverterError("converter_unavailable", f"could not execute anydoc worker: {ex}") from ex
+    if r.stdout.startswith(b"PK\x03\x04") or b"\x00" in r.stdout:
+        raise ConverterError("corrupt_format", "anydoc worker emitted binary output")
+    detail = r.stderr.decode("utf-8", "replace").strip()[:200]
+    if r.returncode == 1:
+        raise ConverterError("corrupt_format", detail or "anydoc conversion failed")
+    if r.returncode == 2:
+        raise ConverterError("converter_unavailable", detail or "anydoc import failed")
+    if r.returncode == 3:
+        raise ConverterError("read_error", detail or "anydoc could not read the document")
+    if r.returncode != 0:
+        raise ConverterError(
+            "read_error", detail or f"anydoc worker terminated with status {r.returncode}")
+    try:
+        return r.stdout.decode("utf-8")
+    except UnicodeDecodeError as ex:
+        raise ConverterError("corrupt_format", "anydoc worker emitted invalid UTF-8") from ex
+
+
+def doc_text(path: str) -> str:
+    """Extract a document through pypdf, anydoc, or the stdlib markup lanes.
+
+    Returns "" when extraction yields nothing (caller records `empty`).
     Raises ConverterError with a stable outcome code on failure.
     """
     e = ext_of(path)
@@ -300,19 +423,10 @@ def doc_text(path: str) -> str:
         except UnicodeDecodeError as ex:
             raise ConverterError("corrupt_format", "pdf worker emitted invalid UTF-8") from ex
         return text
-    if e in DOC_PANDOC_EXT:
-        r = _run_converter([_converter_path("pandoc"), path, "-t", "plain"],
-                           capture_output=True, timeout=120)
-        if r.returncode != 0:
-            detail = r.stderr.decode("utf-8", "replace").strip()[:200]
-            raise RuntimeError(f"pandoc failed: {detail}")
-        try:
-            out = r.stdout.decode("utf-8")
-        except UnicodeDecodeError as ex:
-            raise ConverterError("corrupt_format", "pandoc emitted invalid UTF-8") from ex
-        if out.startswith("PK\x03\x04"):
-            raise RuntimeError("pandoc emitted zip-binary (no reader for this format) — skipping")
-        return out
+    if e in DOC_ANYDOC_EXT:
+        return _anydoc_text(path)
+    if e in DOC_HTML_EXT or e in DOC_RST_EXT:
+        return _doc_text_lane(path)
     return ""
 
 
@@ -578,8 +692,8 @@ def index_file(c, path: str, incremental: bool = True,
             for s, e2, text in chunks:
                 rows.append({"uri": uri, "kind": "text", "span_start": s, "span_end": e2,
                              "snippet": text, "vec": embed_doc(text), "thumb": None})
-        elif e in TEXT_EXT or e in DOC_PANDOC_EXT or e in DOC_PDF_EXT \
-                or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
+        elif e in TEXT_EXT or e in DOC_ANYDOC_EXT or e in DOC_HTML_EXT or e in DOC_RST_EXT \
+                or e in DOC_PDF_EXT or e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
             if e in EMAIL_MSG_EXT or e in EMAIL_MBOX_EXT:
                 raw = email_text(path)
             elif e in TEXT_EXT:
