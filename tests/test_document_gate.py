@@ -138,7 +138,13 @@ def check_index_and_retrieval(tmp: Path) -> None:
 
             pdf = Path(REPO) / "tests" / "fixtures" / "pdf" / "fixtures" / "text-basic.pdf"
             for name, prefix in (("disguised.docx", b""),
+                                 ("disguised.html", b""),
+                                 ("disguised.htm", b""),
+                                 ("disguised.rst", b""),
                                  ("disguised-bom.docx", b"\xef\xbb\xbf"),
+                                 ("disguised-bom.html", b"\xef\xbb\xbf"),
+                                 ("disguised-bom.htm", b"\xef\xbb\xbf"),
+                                 ("disguised-newline.rst", b"\n"),
                                  ("disguised-newline.rtf", b"\n")):
                 disguised = tmp / name
                 disguised.write_bytes(prefix + pdf.read_bytes())

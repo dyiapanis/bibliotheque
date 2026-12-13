@@ -360,7 +360,12 @@ def _doc_text_lane(path: str) -> str:
     """Decode HTML/RST as UTF-8 (BOM tolerated), replacing invalid bytes."""
     try:
         with open(path, "rb") as fh:
-            source = fh.read().decode("utf-8-sig", errors="replace")
+            raw = fh.read()
+        # ISO 32000 permits the header within the first 1024 bytes. Renamed
+        # PDFs belong to the pypdf lane, not the stdlib markup readers.
+        if b"%PDF-" in raw[:1024]:
+            raise ConverterError("corrupt_format", "PDF signature rejected by markup reader")
+        source = raw.decode("utf-8-sig", errors="replace")
     except OSError as ex:
         raise ConverterError("read_error", f"could not read {path}: {ex}") from ex
     return _html_text(source) if ext_of(path) in DOC_HTML_EXT else _rst_text(source)
