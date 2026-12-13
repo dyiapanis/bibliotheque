@@ -61,6 +61,7 @@ jobs:
           PY=$(command -v python)
           export PATH=/nonexistent
           "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_document_gate.py
           "$PY" tests/test_pdf_gate.py
           "$PY" tests/test_video_lane.py
       - name: Golden parity (engine vs pinned goldens)
@@ -142,6 +143,7 @@ jobs:
           PY=$(command -v python)
           export PATH=/nonexistent
           "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_document_gate.py
           "$PY" tests/test_pdf_gate.py
           "$PY" tests/test_video_lane.py
       - name: Contract suite (paths, adapters, store, tool contract)
@@ -228,6 +230,7 @@ jobs:
           PY=$(command -v python)
           export PATH=/nonexistent
           "$PY" tests/test_parity_slices.py
+          "$PY" tests/test_document_gate.py
           "$PY" tests/test_pdf_gate.py
           "$PY" tests/test_video_lane.py
       - name: Contract suite (paths, adapters, store, tool contract)
