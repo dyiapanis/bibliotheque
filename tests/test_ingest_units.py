@@ -61,28 +61,30 @@ def main() -> int:
 
     tmp = tempfile.mkdtemp(prefix="mrtest-")
     try:
-        # Declared wheels must supply working executables without ambient PATH tools.
+        # Declared wheels and the anydoc child work without ambient PATH tools.
+        docx_fixture = os.path.join(
+            REPO, "tests", "fixtures", "documents", "files", "ledger.docx")
         with mock.patch.dict(os.environ, {"PATH": os.path.join(tmp, "no-system-tools")}):
             ffmpeg = ingest._converter_path("ffmpeg")
-            pandoc = ingest._converter_path("pandoc")
             ff = subprocess.run([ffmpeg, "-version"], capture_output=True, timeout=30)
-            pd = subprocess.run([pandoc, "--version"], capture_output=True, timeout=30)
+            anydoc_unicode = ingest.doc_text(docx_fixture)
         purelib = os.path.realpath(sysconfig.get_paths()["purelib"])
-        contained = all(os.path.commonpath([os.path.realpath(p), purelib]) == purelib
-                        for p in (ffmpeg, pandoc))
-        check("bundled converters execute without PATH",
-              ff.returncode == 0 and pd.returncode == 0 and contained
-              and os.path.isfile(ffmpeg) and os.path.isfile(pandoc),
-              f"ffmpeg={ffmpeg} rc={ff.returncode}; pandoc={pandoc} rc={pd.returncode}")
-        try:
-            ingest._converter_path("unknown")
-            unknown_value_error = False
-        except ValueError:
-            unknown_value_error = True
-        check("unknown converter remains a programming error", unknown_value_error)
+        contained = os.path.commonpath([os.path.realpath(ffmpeg), purelib]) == purelib
+        check("bundled FFmpeg executes without PATH",
+              ff.returncode == 0 and contained and os.path.isfile(ffmpeg),
+              f"ffmpeg={ffmpeg} rc={ff.returncode}")
+        check("anydoc child extracts Unicode without PATH",
+              "Résumé — naïve" in anydoc_unicode and "Γειά" in anydoc_unicode,
+              repr(anydoc_unicode))
+        for unknown in ("unknown", "pandoc"):
+            try:
+                ingest._converter_path(unknown)
+                unknown_value_error = False
+            except ValueError:
+                unknown_value_error = True
+            check(f"removed/unknown converter {unknown} is a programming error", unknown_value_error)
 
         import imageio_ffmpeg
-        import pypandoc
         with mock.patch.object(imageio_ffmpeg, "get_ffmpeg_exe", return_value=sys.executable):
             try:
                 ingest._converter_path("ffmpeg")
@@ -91,28 +93,22 @@ def main() -> int:
                 external_ffmpeg_code = ex.code
         check("FFmpeg helper cannot escape its bundled package",
               external_ffmpeg_code == "converter_unavailable", external_ffmpeg_code)
-        with mock.patch.object(pypandoc, "get_pandoc_path", return_value="pandoc") as helper:
-            preferred_pandoc = ingest._converter_path("pandoc")
-        check("newer system Pandoc cannot replace the bundled payload",
-              preferred_pandoc == pandoc, f"expected={pandoc} resolved={preferred_pandoc}")
-        check("bundled Pandoc bypasses system discovery entirely", not helper.called)
 
-        win_pkg = os.path.join(tmp, "win-pypandoc")
-        win_files = os.path.join(win_pkg, "files")
+        win_pkg = os.path.join(tmp, "win-imageio-ffmpeg")
+        win_files = os.path.join(win_pkg, "binaries")
         os.makedirs(win_files)
-        win_stem = os.path.join(win_files, "pandoc")
-        win_exe = win_stem + ".exe"
+        win_exe = os.path.join(win_files, "ffmpeg-win.exe")
         open(win_exe, "wb").write(b"Windows executable placeholder")
-        with mock.patch.object(pypandoc, "__file__", os.path.join(win_pkg, "__init__.py")), \
-                mock.patch.object(pypandoc, "get_pandoc_path", return_value=win_stem), \
+        with mock.patch.object(imageio_ffmpeg, "__file__", os.path.join(win_pkg, "__init__.py")), \
+                mock.patch.object(imageio_ffmpeg, "get_ffmpeg_exe", return_value=win_exe), \
                 mock.patch.object(ingest.os, "name", "nt"):
-            resolved_win = ingest._converter_path("pandoc")
-        check("Windows extensionless Pandoc resolves to its bundled exe",
+            resolved_win = ingest._converter_path("ffmpeg")
+        check("Windows FFmpeg resolves inside its bundled package",
               resolved_win == os.path.realpath(win_exe), resolved_win)
 
         converter_calls = (
             ("pdf", lambda: ingest.doc_text("broken.pdf")),
-            ("pandoc", lambda: ingest.doc_text("broken.docx")),
+            ("anydoc", lambda: ingest.doc_text("broken.docx")),
             ("audio", lambda: ingest.wav16_mono("broken.mp3")),
             ("video", lambda: list(ingest._video_frames("broken.mp4", "file:///broken.mp4"))),
         )
@@ -125,16 +121,17 @@ def main() -> int:
                     exec_codes.append("no error")
                 except ingest.ConverterError as ex:
                     exec_codes.append(ex.code)
-        check("converter exec OSError is converter_unavailable on every lane",
+        check("exec OSError maps every spawned converter to converter_unavailable",
               exec_codes == ["converter_unavailable"] * 4, str(exec_codes))
 
-        try:
-            ingest.doc_text(os.path.join(tmp, "vanished.pdf"))
-            missing_pdf_code = "no error"
-        except ingest.ConverterError as ex:
-            missing_pdf_code = ex.code
-        check("missing PDF is read_error, not corrupt_format", missing_pdf_code == "read_error",
-              missing_pdf_code)
+        for name in ("vanished.pdf", "vanished.docx"):
+            try:
+                ingest.doc_text(os.path.join(tmp, name))
+                missing_code = "no error"
+            except ingest.ConverterError as ex:
+                missing_code = ex.code
+            check(f"missing {name} is read_error, not corrupt_format",
+                  missing_code == "read_error", missing_code)
         killed = subprocess.CompletedProcess(args=["pdf_worker"], returncode=-9,
                                              stdout=b"", stderr=b"")
         with mock.patch.object(ingest.subprocess, "run", return_value=killed):
@@ -145,6 +142,61 @@ def main() -> int:
                 killed_pdf_code = ex.code
         check("signalled PDF worker is read_error, not corrupt_format", killed_pdf_code == "read_error",
               killed_pdf_code)
+
+        for returncode, expected in ((1, "corrupt_format"), (2, "converter_unavailable"),
+                                     (3, "read_error"), (-15, "read_error"), (9, "read_error")):
+            result = subprocess.CompletedProcess(
+                args=["anydoc_worker"], returncode=returncode, stdout=b"", stderr=b"probe")
+            with mock.patch.object(ingest.subprocess, "run", return_value=result):
+                try:
+                    ingest.doc_text("status.docx")
+                    code = "no error"
+                except ingest.ConverterError as ex:
+                    code = ex.code
+            check(f"anydoc child status {returncode} maps to {expected}", code == expected, code)
+
+        worker = os.path.join(REPO, "core", "anydoc_worker.py")
+        shadow = os.path.join(tmp, "shadow")
+        os.makedirs(shadow)
+        with open(os.path.join(shadow, "anydoc.py"), "w", encoding="utf-8") as fh:
+            fh.write('raise ImportError("deliberate import probe")\n')
+        env = os.environ.copy()
+        env["PYTHONPATH"] = shadow + os.pathsep + env.get("PYTHONPATH", "")
+        imported = subprocess.run([sys.executable, worker, docx_fixture],
+                                  capture_output=True, env=env, timeout=30)
+        check("real anydoc worker import failure exits 2",
+              imported.returncode == 2 and not imported.stdout
+              and b"deliberate import probe" in imported.stderr,
+              str((imported.returncode, imported.stdout, imported.stderr)))
+        absent = subprocess.run([sys.executable, worker, os.path.join(tmp, "absent.docx")],
+                                capture_output=True, timeout=30)
+        corrupt = subprocess.run([
+            sys.executable, worker, os.path.join(REPO, "tests", "fixtures", "documents", "files", "corrupt.docx")
+        ], capture_output=True, timeout=30)
+        check("real anydoc worker read/conversion failures exit 3/1",
+              absent.returncode == 3 and corrupt.returncode == 1
+              and not absent.stdout and not corrupt.stdout,
+              str((absent.returncode, corrupt.returncode)))
+
+        # A sleeping third-party conversion must be killed, not hang the caller.
+        with open(os.path.join(shadow, "anydoc.py"), "w", encoding="utf-8") as fh:
+            fh.write("def to_markdown(path, ocr='reject'):\n    import time\n    time.sleep(30)\n    return 'unreachable'\n")
+        real_run = subprocess.run
+
+        def short_timeout(*args, **kwargs):
+            kwargs["timeout"] = 0.2
+            return real_run(*args, **kwargs)
+
+        slow_doc = os.path.join(tmp, "slow.docx")
+        open(slow_doc, "wb").write(b"not reached")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": env["PYTHONPATH"]}), \
+                mock.patch.object(ingest.subprocess, "run", side_effect=short_timeout):
+            try:
+                ingest.doc_text(slow_doc)
+                timeout_code = "no error"
+            except ingest.ConverterError as ex:
+                timeout_code = ex.code
+        check("real anydoc timeout kills the child and maps to timeout", timeout_code == "timeout", timeout_code)
 
         # --- D1: text chunk spans are real char offsets, distinct per block ---
         t = ingest.text_chunks("x" * 700 + "\n\n" + "y" * 700 + "\n\n" + "z" * 100)
@@ -266,22 +318,36 @@ def main() -> int:
         p_zip = os.path.join(tmp, "zip-output.docx")
         open(p_zip, "wb").write(b"docx placeholder")
         zip_result = subprocess.CompletedProcess(
-            args=["pandoc"], returncode=0, stdout=b"PK\x03\x04binary", stderr=b"")
-        with mock.patch.object(ingest, "_converter_path", return_value="/bundled/pandoc"), \
-                mock.patch.object(ingest.subprocess, "run", return_value=zip_result):
+            args=["anydoc_worker"], returncode=0, stdout=b"PK\x03\x04binary", stderr=b"")
+        with mock.patch.object(ingest.subprocess, "run", return_value=zip_result):
             n, skip = ingest.index_file(c, p_zip)
         zip_rows = c.execute("SELECT COUNT(*) FROM assets WHERE uri=?", (p_zip,)).fetchone()[0]
-        check("pandoc zip-binary guard prevents indexing",
-              n == 0 and zip_rows == 0 and "zip-binary" in skip[0]["detail"], str(skip))
+        zip_fps = c.execute("SELECT COUNT(*) FROM fingerprints WHERE uri=?", (p_zip,)).fetchone()[0]
+        check("anydoc binary-output guard prevents indexing",
+              n == 0 and zip_rows == 0 and zip_fps == 0
+              and skip[0]["code"] == "corrupt_format" and "binary output" in skip[0]["detail"], str(skip))
 
         unicode_text = "Résumé — naïve\n\nПривет — Γειά"
         unicode_result = subprocess.CompletedProcess(
-            args=["pandoc"], returncode=0, stdout=unicode_text.encode("utf-8"), stderr=b"")
-        with mock.patch.object(ingest, "_converter_path", return_value="/bundled/pandoc"), \
-                mock.patch.object(ingest.subprocess, "run", return_value=unicode_result):
+            args=["anydoc_worker"], returncode=0, stdout=unicode_text.encode("utf-8"), stderr=b"")
+        with mock.patch.object(ingest.subprocess, "run", return_value=unicode_result) as runner:
             decoded = ingest.doc_text(p_zip)
-        check("pandoc output is decoded as UTF-8 on every OS", decoded == unicode_text,
-              repr(decoded))
+        argv = runner.call_args.args[0]
+        kwargs = runner.call_args.kwargs
+        check("anydoc output is strict UTF-8 on every OS", decoded == unicode_text, repr(decoded))
+        check("anydoc child uses argv, absolute interpreter, worker path and 120s timeout",
+              argv[0] == sys.executable and argv[1].endswith(os.path.join("core", "anydoc_worker.py"))
+              and argv[2] == p_zip and kwargs.get("timeout") == 120
+              and kwargs.get("capture_output") is True and not kwargs.get("shell", False), str((argv, kwargs)))
+        bad_utf8 = subprocess.CompletedProcess(
+            args=["anydoc_worker"], returncode=0, stdout=b"\xff", stderr=b"")
+        with mock.patch.object(ingest.subprocess, "run", return_value=bad_utf8):
+            try:
+                ingest.doc_text(p_zip)
+                utf8_code = "no error"
+            except ingest.ConverterError as ex:
+                utf8_code = ex.code
+        check("invalid anydoc UTF-8 is corrupt_format", utf8_code == "corrupt_format", utf8_code)
         c.close()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

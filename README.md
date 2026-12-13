@@ -61,7 +61,8 @@ How it runs:
   ```
 
   Set `BIBLIOTHEQUE_AUTO_BOOTSTRAP=1` to have the launcher run that on start. It is
-  off by default: a first run pulls ~2.0 GB, longer than most clients wait.
+  off by default: the measured Linux x86_64 first run downloads ~879 MB of
+  dependencies and model weights, longer than most clients wait.
 - Local-only: no cloud services. The corpus lives at `<root>/.corpus/store.db`.
 
 Documents and media are embedded by the same model into the same vector space
@@ -82,21 +83,23 @@ macOS wheels, and their arm64 wheels require macOS 14.0 — an Intel Mac or a
 macOS 13 machine cannot install this engine. CI runs the real engine on macOS
 (arm64), Windows and Linux, ingest to search, on every commit.
 
-Core converters ship in the normal Python dependencies: `imageio-ffmpeg`
-provides FFmpeg for audio/video, `pypandoc-binary` provides Pandoc for office
-and markup documents, and `pypdf` extracts PDF text in an isolated worker.
-There is no `apt`, `winget`, `brew`, Poppler, Rosetta or PATH setup step.
-Pandoc is pinned to `pypandoc-binary==1.16.2`: its macOS arm64 wheel contains
-native ARM64 code, whereas the 1.17 wheel is mis-tagged Intel code
-([upstream #447](https://github.com/JessicaTegner/pypandoc/issues/447)).
+Document readers ship in the normal Python dependencies: `firecrawl-anydoc`
+converts DOCX, ODT, EPUB, CSV and RTF locally in an isolated Python worker;
+small stdlib-only lanes extract HTML/HTM and RST directly. `imageio-ffmpeg`
+provides FFmpeg for audio/video, and `pypdf` extracts PDF text in its existing
+isolated worker. There is no `apt`, `winget`, `brew`, Pandoc, Poppler, Rosetta,
+hosted conversion or PATH setup step.
 
-The two binary wheels add 333,282,882 bytes (~317.8 MiB) of installed files on
-Linux x86_64. The corresponding glibc Linux x86_64 wheels plus `pypdf` add
-102,485,380 bytes (~97.7 MiB) of downloads; sizes vary by platform. They carry
-separately licensed upstream programs: the FFmpeg build reports GPL/version3
-build flags and Pandoc is GPL-2.0; the Python wrappers are BSD-2-Clause and MIT
-respectively. Upstream licence and source terms apply to those binaries.
-Bibliotheque's own code remains MIT.
+Measured from a clean Python 3.12 Linux glibc x86_64 environment with anydoc
+0.2.5, the `imageio-ffmpeg` and `firecrawl-anydoc` packages add 181,158,550
+bytes (~172.8 MiB) of installed files; those wheels plus `pypdf` total
+71,966,294 bytes (~68.6 MiB) of downloads. All 46 resolved runtime packages
+total 373,636,503 bytes downloaded and 1,233,150,166 bytes installed (per-wheel
+files and installed `RECORD` entries); adding the measured 505,138,653-byte
+model snapshot gives ~1.74 GB installed. Sizes vary by platform. The FFmpeg
+build reports GPL/version3 build flags; its Python wrapper is BSD-2-Clause,
+anydoc is MIT, and pypdf is BSD-3-Clause. Upstream licence and source terms
+apply. Bibliotheque's own code remains MIT.
 
 ## Install
 
@@ -115,14 +118,16 @@ pipx install git+https://github.com/dyiapanis/bibliotheque              # or: bi
 hermes plugins install dyiapanis/bibliotheque    # Hermes reads python_dependencies
 ```
 
-The engine and bundled converters are declared Python dependencies (~2.0 GB
-with the model weights); `pipx`/`uvx`/`hermes` install them for you. Running
-from a bare checkout instead, see the MCP section below.
+The engine and document/media converters are declared Python dependencies
+(~1.74 GB installed with the model weights on the measured Linux x86_64
+environment); `pipx`/`uvx`/`hermes` install them for you. Running from a bare
+checkout instead, see the MCP section below.
 
-Upgrading does not automatically rewrite an existing corpus. Existing rows stay
-searchable; new and changed files use the bundled converters. To re-extract a
-source tree with the current lanes, run
-`python scripts/reindex.py [--root ROOT] PATH [PATH ...]`.
+Upgrading does not automatically rewrite an existing corpus. Existing
+Pandoc-produced rows stay searchable and are not silently replaced; new and
+changed files use the new readers. Refreshing old rows requires a complete
+`python scripts/reindex.py [--root ROOT] PATH [PATH ...]` walk over every
+applicable source root.
 
 Python dependencies: `pip install -r requirements.txt`.
 
@@ -147,13 +152,21 @@ runs offline (`HF_HUB_OFFLINE=1`).
 
 - Hybrid retrieval: semantic vectors plus an FTS5/BM25 keyword lane, fused with
   reciprocal rank fusion. Exact-string lookups and meaning searches both work.
-- Documents and media in one index: pdf via an isolated `pypdf` worker,
-  docx/odt/epub/rst/html/csv/rtf via bundled Pandoc, plus images, audio,
-  subtitles, and video (mp4/mov/mkv/webm/avi/m4v —
-  frames at 0.5 fps + the audio track; >8 min of footage is sampled to the first 240
-  frames and reports `frame_cap`). Sparse broken PDF font mappings retain valid
-  text with visible replacement characters; predominantly garbled extraction is
-  rejected as `corrupt_format` instead of polluting the index.
+- Documents and media in one index: PDF via an isolated `pypdf` worker;
+  DOCX, ODT, EPUB, CSV and RTF through the isolated anydoc worker; HTML/HTM
+  and RST through direct stdlib text lanes; plus images, audio, subtitles, and
+  video (mp4/mov/mkv/webm/avi/m4v — frames at 0.5 fps + the audio track; >8 min
+  of footage is sampled to the first 240 frames and reports `frame_cap`).
+  Sparse broken PDF font mappings retain valid text with visible replacement
+  characters; predominantly garbled extraction is rejected as `corrupt_format`
+  instead of polluting the index.
+
+  Document-lane limits are explicit: HTML/HTM and RST decode as UTF-8 (BOM
+  accepted) with visible replacement characters for invalid bytes rather than
+  legacy-encoding detection. RST comment blocks are omitted while directive
+  bodies remain searchable text. RTF should be ANSI with backslash-u Unicode
+  escapes; raw UTF-8 can become mojibake, and BOM or leading-whitespace
+  variants can fail as `corrupt_format`.
 - Local email archives as ordinary files: `.eml` (or a folder of them), mbox
   (`.mbox`/`.mbx`, or any file starting with a `"From "` separator line), and
   Maildir (`cur/`, `new/`, `tmp/` — messages are extensionless but indexed when the
@@ -197,9 +210,10 @@ vectors at cosine 1.000000 (`tests/fixtures/golden.json`, enforced by
 ## What it touches
 
 No telemetry. It uses Python HTTP clients for HTTP sources, shells out to
-bundled `ffmpeg` and `pandoc` and to `rclone` when those lanes are used, starts
-an isolated Python worker for `pypdf`, and runs whatever adapter
-you drop in `sources.d/`. It reads the paths you pass plus the corpus at `root`
+bundled `ffmpeg` and to `rclone` when those lanes are used, starts isolated
+Python workers for `pypdf` and anydoc document conversion, and runs whatever
+adapter you drop in `sources.d/`. No hosted document-conversion path is
+enabled. It reads the paths you pass plus the corpus at `root`
 (`bibliotheque-config.yaml` `root:`, else `BIBLIOTHEQUE_ROOT`, else `~/.bibliotheque`). The Raindrop adapter calls
 `api.raindrop.io` with `RAINDROP_API_TOKEN` — optional; inside Hermes the token
 is resolved through the profile secret scope, and a missing scope does not
