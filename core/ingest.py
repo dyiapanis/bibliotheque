@@ -347,13 +347,8 @@ def _converter_path(name: str) -> str:
             "converter_unavailable", f"ffmpeg bundled binary unavailable: {ex}") from ex
 
 
-def _converter_env(path: str) -> dict | None:
+def _converter_env() -> dict:
     """Bundled ffmpeg runs clean without ambient env; Windows still needs loader paths."""
-    try:
-        if path != _converter_path("ffmpeg"):
-            return None
-    except ConverterError:
-        return None
     keys = ("PATH", "SYSTEMROOT", "WINDIR", "SYSTEM32", "COMSPEC", "PATHEXT",
             "TMP", "TEMP", "HOME", "USERPROFILE", "SYSTEMDRIVE")
     return {k: os.environ[k] for k in keys if k in os.environ}
@@ -361,7 +356,7 @@ def _converter_env(path: str) -> dict | None:
 
 def _run_converter(args, **kwargs):
     """Keep exec failures distinct from malformed converter input/output."""
-    kwargs.setdefault("env", _converter_env(args[0]))
+    kwargs.setdefault("env", _converter_env())
     try:
         return subprocess.run(args, **kwargs)
     except OSError as ex:
