@@ -18,6 +18,7 @@ provides_middleware: []
 requires_env: []
 optional_env:
   - RAINDROP_API_TOKEN
+  - NOTION_TOKEN
 python_dependencies:
   - "onnxruntime>=1.29.0,<2"
   - "numpy>=2.0,<3"
