@@ -189,7 +189,7 @@ def main() -> int:
 
         slow_doc = os.path.join(tmp, "slow.docx")
         open(slow_doc, "wb").write(b"not reached")
-        with mock.patch.dict(os.environ, {"PYTHONPATH": env["PYTHONPATH"]}), \
+        with mock.patch.object(ingest, "_converter_env", return_value=env), \
                 mock.patch.object(ingest.subprocess, "run", side_effect=short_timeout):
             try:
                 ingest.doc_text(slow_doc)

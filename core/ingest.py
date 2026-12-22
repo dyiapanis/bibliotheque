@@ -384,7 +384,7 @@ def _anydoc_text(path: str) -> str:
     worker = os.path.join(os.path.dirname(__file__), "anydoc_worker.py")
     try:
         r = subprocess.run([sys.executable, worker, path],
-                           capture_output=True, timeout=120)
+                           capture_output=True, timeout=120, env=_converter_env())
     except subprocess.TimeoutExpired as ex:
         raise ConverterError("timeout", "anydoc extraction exceeded 120s") from ex
     except OSError as ex:
