@@ -18,15 +18,3 @@ provides_middleware: []
 requires_env: []
 optional_env:
   - RAINDROP_API_TOKEN
-python_dependencies:
-  - "onnxruntime>=1.29.0,<2"
-  - "numpy>=2.0,<3"
-  - "pillow>=11.0,<14"
-  - "tokenizers>=0.20,<1"
-  - "transformers==5.19.0"
-  - "torch>=2.2,<3"
-  - "torchvision>=0.17,<1"
-  - "huggingface_hub>=0.26,<3"
-  - "imageio-ffmpeg==0.8.2"
-  - "firecrawl-anydoc>=0.2.4,<0.3"
-  - "pypdf>=6.21.4,<8"
